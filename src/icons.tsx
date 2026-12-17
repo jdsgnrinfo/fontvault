@@ -9,7 +9,8 @@ import { translateQueries, needsOnline, cleanTranslation } from './es-en';
 import { Code16Filled, Copy16Filled, ArrowDownload16Filled, CompassNorthwest16Filled, Library16Filled, Heart16Filled } from '@fluentui/react-icons';
 import { Progress } from '@/components/arc/progress/progress';
 import { ContextMenu, type ContextMenuItem } from '@/components/arc/context-menu/context-menu';
-import { IconBack, IconHeart, NavItem, VirtualGrid, playFavoriteSound, playTick } from './shared';
+import { IconBack, IconHeart, NavItem, VirtualGrid, playFavoriteSound, playTick, showToast } from './shared';
+import { svgToJsx } from './designer-utils';
 
 
 type Info = {
@@ -138,26 +139,21 @@ export function useIcons() {
 type IconsState = ReturnType<typeof useIcons>;
 
 export function IconsSidebar({ state }: { state: IconsState }) {
-  const { view, setView, query, setQuery, libraries, remove, favorites } = state;
+  const { view, setView, setQuery, libraries, remove, favorites } = state;
   return (
-    <>
-      <div className="sidebar-search">
-        <SearchField label="Buscar iconos" placeholder="Buscar iconos…" value={query}
-          onValueChange={(q) => { setQuery(q); setView({ kind: 'explore' }); }} />
-      </div>
-      <nav>
-        <NavItem label="Explorar colecciones" icon={<CompassNorthwest16Filled />} selected={view.kind === 'explore'} onClick={() => { setQuery(''); setView({ kind: 'explore' }); }} />
-        <NavItem label="Favoritos" icon={<Heart16Filled />} count={favorites.length}
-          selected={view.kind === 'favorites'} onClick={() => { setQuery(''); setView({ kind: 'favorites' }); }} />
-        <h2>Mis bibliotecas</h2>
-        {libraries.length === 0 && <p className="nav-empty">Descarga una colección para tenerla sin conexión</p>}
-        {[...libraries].sort((a, b) => (a.info?.name ?? a.prefix).localeCompare(b.info?.name ?? b.prefix, 'es')).map((l) => (
-          <NavItem key={l.prefix} label={l.info?.name ?? l.prefix} count={l.count} icon={<Library16Filled />}
-            selected={view.kind === 'collection' && view.prefix === l.prefix}
-            onClick={() => setView({ kind: 'collection', prefix: l.prefix })} onRemove={() => remove(l.prefix)} />
-        ))}
-      </nav>
-    </>
+    <nav>
+      <h2>Iconos</h2>
+      <NavItem label="Explorar colecciones" icon={<CompassNorthwest16Filled />} selected={view.kind === 'explore'} onClick={() => { setQuery(''); setView({ kind: 'explore' }); }} />
+      <NavItem label="Favoritos" icon={<Heart16Filled />} count={favorites.length}
+        selected={view.kind === 'favorites'} onClick={() => { setQuery(''); setView({ kind: 'favorites' }); }} />
+      <h2>Mis bibliotecas</h2>
+      {libraries.length === 0 && <p className="nav-empty">Descarga una colección para tenerla sin conexión</p>}
+      {[...libraries].sort((a, b) => (a.info?.name ?? a.prefix).localeCompare(b.info?.name ?? b.prefix, 'es')).map((l) => (
+        <NavItem key={l.prefix} label={l.info?.name ?? l.prefix} count={l.count} icon={<Library16Filled />}
+          selected={view.kind === 'collection' && view.prefix === l.prefix}
+          onClick={() => setView({ kind: 'collection', prefix: l.prefix })} onRemove={() => remove(l.prefix)} />
+      ))}
+    </nav>
   );
 }
 
@@ -192,8 +188,9 @@ function useIconMenu(target: Selected | null, local: IconSet | null, color: stri
   const set = (local?.prefix === target.prefix ? local : null) ?? store.get(target.prefix) ?? null;
   const copy = (text: string) => text && navigator.clipboard.writeText(text);
   return [
-    { id: 'svg', label: 'Copiar SVG', icon: <Code16Filled />, disabled: !set, onSelect: () => copy(set ? buildSvg(set, target.name, color) : '') },
-    { id: 'name', label: 'Copiar nombre', icon: <Copy16Filled />, onSelect: () => copy(full) },
+    { id: 'svg', label: 'Copiar SVG', icon: <Code16Filled />, disabled: !set, onSelect: () => { if (set) { copy(buildSvg(set, target.name, color)); showToast('SVG copiado'); } } },
+    { id: 'jsx', label: 'Copiar JSX', icon: <Code16Filled />, disabled: !set, onSelect: () => { if (set) { copy(svgToJsx(buildSvg(set, target.name, color))); showToast('JSX copiado'); } } },
+    { id: 'name', label: 'Copiar nombre', icon: <Copy16Filled />, onSelect: () => { copy(full); showToast('Nombre copiado'); } },
     { id: 'save', label: 'Guardar como .svg…', icon: <ArrowDownload16Filled />, disabled: !set, onSelect: () => set && api().saveSvg(target.name, buildSvg(set, target.name, fileColor(color))) },
     // En la búsqueda general, permite ir a la biblioteca de la que viene el icono
     ...(openLibrary ? [{ id: 'library', label: 'Biblioteca completa', icon: <Library16Regular />, onSelect: () => openLibrary(target.prefix) }] : []),
@@ -208,10 +205,12 @@ function FavoritesView({ state }: { state: IconsState }) {
   const info = (p: string) => all?.[p] ?? state.libraries.find((l) => l.prefix === p)?.info ?? { name: p };
   return (
     <div className="collection-view">
-      <div className="detail-head">
-        <div className="detail-title">
-          <h1>Favoritos</h1>
-          <span>{state.favorites.length} {state.favorites.length === 1 ? 'biblioteca' : 'bibliotecas'}</span>
+      <div className="icon-sticky-top">
+        <div className="detail-head">
+          <div className="detail-title">
+            <h1>Favoritos</h1>
+            <span>{state.favorites.length} {state.favorites.length === 1 ? 'biblioteca' : 'bibliotecas'}</span>
+          </div>
         </div>
       </div>
       {state.favorites.length === 0 ? <p className="empty">Abre una colección y pulsa el corazón junto a su nombre para añadirla aquí.</p> : (
@@ -403,6 +402,7 @@ function CollectionView({ prefix, state, color, sel, setSel, setLocal, size }: {
 
   return (
     <div className="collection-view">
+      <div className="icon-sticky-top">
       <div className="detail-head">
         <Button variant="secondary" size="sm" className="icon-only" onClick={() => state.setView({ kind: 'explore' })} aria-label="Volver" data-tip="Volver"><IconBack /></Button>
         <div className="detail-title">
@@ -440,6 +440,7 @@ function CollectionView({ prefix, state, color, sel, setSel, setLocal, size }: {
           </div>
         )}
         <span className="muted-count">{names.length.toLocaleString('es')} iconos</span>
+      </div>
       </div>
 
       {error ? <p className="empty">{error}</p> : !local && !list ? <p className="empty">Cargando iconos…</p> : (

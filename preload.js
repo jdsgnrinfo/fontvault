@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('api', {
     setBounds: (b) => ipcRenderer.send('win:setBounds', b),
     onMaximized: (cb) => ipcRenderer.on('win:maximized', (_e, v) => cb(v)),
     onTrim: (cb) => ipcRenderer.on('win:trim', () => cb()),
+    captureRect: (rect) => ipcRenderer.invoke('win:captureRect', rect),
   },
   getSettings: () => ipcRenderer.invoke('getSettings'),
   setSettings: (patch) => ipcRenderer.invoke('setSettings', patch),

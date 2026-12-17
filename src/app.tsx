@@ -1,4 +1,4 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/components/arc/foundation.css';
 import './app.css';
@@ -10,9 +10,11 @@ import { Select } from '@/components/arc/select/select';
 import { Input } from '@/components/arc/input/input';
 import { Switch } from '@/components/arc/switch/switch';
 import { TextFont16Filled, Heart16Filled, CheckmarkCircle16Filled, Circle16Filled, Folder16Filled, FolderOpen16Filled,
-  Shapes16Filled, WeatherMoon16Filled, Eye16Filled, TextQuote16Filled, Settings16Filled, ChevronDown12Filled, ChevronRight12Filled, ChevronUp16Filled, Checkmark16Filled, Globe16Filled, Delete16Filled, ArrowSync16Filled, DrinkCoffee16Filled, Code16Filled } from '@fluentui/react-icons';
-import { IconBack, IconReset, IconHeart, IconGear, LoadMore, NavItem, GlobalTooltip, ResizeHandles, playFavoriteSound, useScrollTicks, playTick } from './shared';
+  Shapes16Filled, WeatherMoon16Filled, Eye16Filled, TextQuote16Filled, Settings16Filled, ChevronDown12Filled, ChevronRight12Filled, ChevronUp16Filled, Checkmark16Filled, Globe16Filled, Delete16Filled, ArrowSync16Filled, DrinkCoffee16Filled, Code16Filled, ArrowSwap16Filled } from '@fluentui/react-icons';
+import { IconBack, IconReset, IconHeart, IconGear, LoadMore, NavItem, GlobalTooltip, Toast, ResizeHandles, playFavoriteSound, useScrollTicks, playTick, showToast } from './shared';
 import { IconsSidebar, IconsMain, useIcons } from './icons';
+import { VersusView } from './versus';
+import { cssSnippet } from './designer-utils';
 
 declare global { interface Window { api: any } }
 
@@ -32,16 +34,32 @@ const MAX_IDLE = 40;
 type Loaded = { name: Promise<string | null>; face?: FontFace; refs: number };
 const loaded = new Map<string, Loaded>();
 let faceId = 0;
+// Cola de carga: máximo 4 fuentes decodificándose a la vez para no congelar al cambiar a Cuadrícula
+let loadingFaces = 0;
+const faceQueue: (() => void)[] = [];
+function runFaceLoad<T>(fn: () => Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const start = () => {
+      loadingFaces++;
+      fn().then(resolve, reject).finally(() => {
+        loadingFaces--;
+        faceQueue.shift()?.();
+      });
+    };
+    if (loadingFaces < 4) start();
+    else faceQueue.push(start);
+  });
+}
 
 function loadFace(file: string) {
   let entry = loaded.get(file);
   if (!entry) {
     const id = 'fv' + faceId++;
     const e: Loaded = { refs: 0, name: Promise.resolve(null) };
-    e.name = window.api.readFont(file)
+    e.name = runFaceLoad(() => window.api.readFont(file)
       .then((buf: ArrayBuffer) => new FontFace(id, buf).load())
       .then((face: FontFace) => { e.face = face; document.fonts.add(face); return id; })
-      .catch(() => null);
+      .catch(() => null));
     loaded.set(file, entry = e);
   } else {
     // Al reutilizarla pasa al final del orden (la más reciente)
@@ -68,7 +86,7 @@ function releaseFace(file: string) {
 }
 
 
-// "400" → Regular, "700i" → Bold Italic (claves de estilo de los proveedores)
+// "400" �  Regular, "700i" �  Bold Italic (claves de estilo de los proveedores)
 const WEIGHT_NAMES: Record<string, string> = { 100: 'Thin', 200: 'ExtraLight', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold', 900: 'Black' };
 const providerStyleName = (key: string) => {
   const italic = key.endsWith('i'), w = WEIGHT_NAMES[parseInt(key, 10)] ?? key;
@@ -134,7 +152,7 @@ function FolderTree({ node, depth, selected, onSelect, onRemove }: {
           <span className="nav-label" data-tip={node.path}>{node.name}</span>
           <span className="nav-count">{node.families.size}</span>
         </button>
-        {onRemove && <button className="nav-remove" onClick={onRemove} aria-label={'Quitar ' + node.name}>×</button>}
+        {onRemove && <button className="nav-remove" onClick={onRemove} aria-label={'Quitar ' + node.name}>�</button>}
       </div>
       {open && node.children.map((c) => (
         <FolderTree key={c.path} node={c} depth={depth + 1} selected={selected} onSelect={onSelect} />
@@ -149,8 +167,8 @@ const rowObserver = new IntersectionObserver((entries) => {
   for (const e of entries) rowCallbacks.get(e.target)?.(e.isIntersecting);
 }, { rootMargin: '600px' });
 
-const FamilyRow = memo(function FamilyRow({ family, isActive, busy, error, showSource, text, onToggle, onOpen }: {
-  family: Family; isActive: boolean; busy?: boolean; error?: boolean; showSource?: boolean; text: string; onToggle: (fam: Family) => void; onOpen: (fam: Family) => void;
+const FamilyRow = memo(function FamilyRow({ family, isActive, busy, error, showSource, grid, text, onToggle, onOpen }: {
+  family: Family; isActive: boolean; busy?: boolean; error?: boolean; showSource?: boolean; grid?: boolean; text: string; onToggle: (fam: Family) => void; onOpen: (fam: Family) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [face, setFace] = useState<string | null>(null);
@@ -174,21 +192,25 @@ const FamilyRow = memo(function FamilyRow({ family, isActive, busy, error, showS
         <button type="button" className={'dot' + (isActive ? ' on' : '') + (busy ? ' busy' : '')} disabled={busy} onClick={(e) => { e.stopPropagation(); onToggle(family); }}
           aria-label={(isActive ? 'Desactivar ' : 'Activar ') + family.name} aria-pressed={isActive} />
         <button type="button" className="row-name" onClick={(e) => { e.stopPropagation(); onOpen(family); }}>{family.name}</button>
+        <span className="row-vars">{family.files.length} {family.files.length === 1 ? "variable" : "variables"}</span>
         {/* En las vistas que mezclan orígenes, una etiqueta indica si la fuente es local o de un proveedor */}
-        {showSource && [family, ...(family.alts ?? [])].map((f) => f.provider
-          ? <span key={f.provider} className="source-tag provider">{providerName(f.provider)}</span>
-          : <span key="local" className="source-tag local">Local</span>)}
-        <span>{family.files.length} {family.files.length === 1 ? "variable" : "variables"}</span>
+        {showSource && (
+          <span className="row-tags">
+            {[family, ...(family.alts ?? [])].map((f) => f.provider
+              ? <span key={f.provider} className="source-tag provider">{providerName(f.provider)}</span>
+              : <span key="local" className="source-tag local">Local</span>)}
+          </span>
+        )}
         {error && <span className="row-error" role="alert">No se pudo descargar</span>}
       </div>
       <div className="sample" style={{ fontFamily: face ? `"${face}"` : 'inherit', opacity: face ? 1 : 0.25 }}>
-        {text || DEFAULT_TEXT}
+        {grid ? 'Aa' : (text || DEFAULT_TEXT)}
       </div>
     </div>
   );
 });
 
-const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ÁÉÍÓÚÑáéíóúñüç.,:;¡!¿?"\'()[]{}@#$%&*+-=/\\<>€£¥©®™';
+const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789Á�0Í��a�áéíóúñüç.,:;¡!¿?"\'()[]{}@#$%&*+-=/\\<>��£¥©®��';
 const weightOrder = (s: string) => {
   const w = ['thin', 'hairline', 'extralight', 'ultralight', 'light', 'regular', 'book', 'medium', 'semibold', 'demibold', 'bold', 'extrabold', 'heavy', 'black'];
   const k = s.toLowerCase().replace(/[\s-]/g, '');
@@ -229,18 +251,25 @@ function GlyphGrid({ file }: { file: string }) {
   const face = useFace(file);
   // Usamos los caracteres reales de la fuente; si no se pueden leer, un conjunto básico
   const [chars, setChars] = useState<string[] | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
   useEffect(() => {
     setChars(null);
     window.api.fontInfo(file).then((info: any) =>
       setChars(info?.chars?.length ? info.chars.map((c: number) => String.fromCodePoint(c)) : [...GLYPHS]));
   }, [file]);
-  if (!chars) return <p className="empty">Leyendo glifos…</p>;
+  const copyGlyph = (ch: string) => {
+    navigator.clipboard?.writeText(ch).catch(() => {});
+    setCopied(ch);
+    window.setTimeout(() => setCopied((c) => (c === ch ? null : c)), 900);
+  };
+  if (!chars) return <p className="empty">Leyendo glifos⬦</p>;
   return (
     <div className="glyphs">
-      <p className="glyph-count">{chars.length} caracteres</p>
+      <p className="glyph-count">{chars.length} caracteres · clic para copiar</p>
       <div className="glyph-grid" style={{ fontFamily: face ? `"${face}"` : 'inherit', opacity: face ? 1 : 0.25 }}>
         {chars.map((ch) => (
-          <span key={ch} data-tip={'U+' + ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}>{ch}</span>
+          <button type="button" key={ch} className={copied === ch ? 'copied' : undefined} onClick={() => copyGlyph(ch)}
+            data-tip={copied === ch ? 'Copiado' : 'U+' + ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0') + ' · clic para copiar'}>{ch}</button>
         ))}
       </div>
     </div>
@@ -282,26 +311,39 @@ const FEATURES: Record<string, [string, string]> = {
   kern: ['AV', 'Kerning'], calt: ['ab', 'Alternativas contextuales'], salt: ['a', 'Alternativas estilísticas'],
   swsh: ['Q', 'Floreos'], smcp: ['Aa', 'Versalitas'], c2sc: ['AA', 'Mayúsculas a versalitas'], onum: ['123', 'Números de estilo antiguo'],
   lnum: ['123', 'Números de caja alta'], tnum: ['123', 'Números tabulares'], pnum: ['123', 'Números proporcionales'],
-  frac: ['½', 'Fracciones'], sups: ['x²', 'Superíndices'], subs: ['x₂', 'Subíndices'], ordn: ['1º', 'Ordinales'],
+  frac: ['½', 'Fracciones'], sups: ['x²', 'Superíndices'], subs: ['x�', 'Subíndices'], ordn: ['1º', 'Ordinales'],
   zero: ['0', 'Cero barrado'], case: ['(H)', 'Formas sensibles a mayúsculas'], mark: ['é', 'Posicionamiento de acentos'],
-  mkmk: ['ệ', 'Acentos sobre acentos'], locl: ['ş', 'Formas localizadas'], ccmp: ['é', 'Composición de glifos'],
+  mkmk: ['�!', 'Acentos sobre acentos'], locl: ['�x', 'Formas localizadas'], ccmp: ['é', 'Composición de glifos'],
 };
 
 function Details({ file }: { file: string }) {
+  const face = useFace(file);
   const [info, setInfo] = useState<any>(undefined);
-  useEffect(() => { setInfo(undefined); window.api.fontInfo(file).then(setInfo); }, [file]);
-  if (info === undefined) return <p className="empty">Leyendo información…</p>;
+  const [onFeatures, setOnFeatures] = useState<Set<string>>(new Set());
+  useEffect(() => { setInfo(undefined); setOnFeatures(new Set()); window.api.fontInfo(file).then(setInfo); }, [file]);
+  if (info === undefined) return <p className="empty">Leyendo información⬦</p>;
   if (!info) return <p className="empty">No se pudo leer la información de este archivo (formato no compatible).</p>;
+  const toggleFeat = (tag: string) => setOnFeatures((s) => { const n = new Set(s); n.has(tag) ? n.delete(tag) : n.add(tag); return n; });
+  const ffs = [...onFeatures].map((t) => `"${t}" 1`).join(', ') || 'normal';
   return (
     <div className="details">
       <h3>Funciones OpenType</h3>
       {info.features.length === 0 ? <p className="muted">Ninguna</p> : (
-        <div className="features">
-          {info.features.map((tag: string) => {
-            const [sample, label] = FEATURES[tag] ?? (/^ss[0-9]{2}$/.test(tag) ? ['Aa', 'Conjunto estilístico ' + +tag.slice(2)] : ['', tag]);
-            return <span key={tag} className="feature" data-tip={tag}><b>{sample || tag}</b>{label}</span>;
-          })}
-        </div>
+        <>
+          <div className="ot-preview" style={{ fontFamily: face ? `"${face}"` : 'inherit', fontFeatureSettings: ffs, opacity: face ? 1 : 0.25 }}>
+            fi fl ct AV 0123456789 ½ 1º AaBbCc
+          </div>
+          <div className="features">
+            {info.features.map((tag: string) => {
+              const [sample, label] = FEATURES[tag] ?? (/^ss[0-9]{2}$/.test(tag) ? ['Aa', 'Conjunto estilístico ' + +tag.slice(2)] : ['', tag]);
+              const active = onFeatures.has(tag);
+              return (
+                <button type="button" key={tag} className={'feature' + (active ? ' on' : '')} aria-pressed={active}
+                  onClick={() => toggleFeat(tag)} data-tip={tag}><b>{sample || tag}</b>{label}</button>
+              );
+            })}
+          </div>
+        </>
       )}
       <h3>Información del archivo</h3>
       <table>
@@ -317,54 +359,81 @@ function Details({ file }: { file: string }) {
   );
 }
 
-function FamilyDetail({ family, active, text, size, onBack, onToggleFiles, isFavorite, onFavorite, familyActive, busy, onToggleFamily }: {
-  family: Family; active: Set<string>; text: string; size: number;
+function FamilyDetail({ family, active, text, size, uppercase, onBack, onToggleFiles, isFavorite, onFavorite, familyActive, busy, onToggleFamily }: {
+  family: Family; active: Set<string>; text: string; size: number; uppercase: boolean;
   onBack: () => void; onToggleFiles: (files: string[], on: boolean) => void; isFavorite: boolean; onFavorite: () => void;
   familyActive: boolean; busy: boolean; onToggleFamily: () => void;
 }) {
   const [tab, setTab] = useState('styles');
+  const [tracking, setTracking] = useState('0em');
+  const [cssCopied, setCssCopied] = useState(false);
   const styles = useMemo(() => [...family.files].sort((a, b) => weightOrder(a.style) - weightOrder(b.style)), [family]);
   const [styleFile, setStyleFile] = useState((styles.find((f) => REGULAR.test(f.style)) ?? styles[0]).file);
   const remote = !!family.provider;
   const allOn = remote ? familyActive : family.files.every((f) => active.has(f.file));
+  const copyCss = () => {
+    navigator.clipboard?.writeText(cssSnippet(family)).catch(() => {});
+    setCssCopied(true);
+    showToast('CSS copiado');
+    window.setTimeout(() => setCssCopied(false), 1200);
+  };
 
   return (
-    <div className="detail">
-      <div className="detail-head">
-        <Button variant="secondary" size="sm" className="icon-only" onClick={onBack} aria-label="Volver" data-tip="Volver"><IconBack /></Button>
-        <div className="detail-title">
-          <div className="detail-name">
-            <h1>{family.name}</h1>
-            <button className={"fav" + (isFavorite ? " on" : "")} onClick={onFavorite} aria-pressed={isFavorite}
-              aria-label={isFavorite ? "Quitar de favoritas" : "Añadir a favoritas"} data-tip={isFavorite ? "Quitar de favoritas" : "Añadir a favoritas"}><IconHeart /></button>
+    <div className={'detail' + (uppercase ? ' upper' : '')} style={{ '--sample-tracking': tracking, '--sample-size': `${size}px` } as React.CSSProperties}>
+      <div className="detail-top">
+        <div className="detail-head">
+          <Button variant="secondary" size="sm" className="icon-only" onClick={onBack} aria-label="Volver" data-tip="Volver"><IconBack /></Button>
+          <div className="detail-title">
+            <div className="detail-name">
+              <h1>{family.name}</h1>
+              <button className={"fav" + (isFavorite ? " on" : "")} onClick={onFavorite} aria-pressed={isFavorite}
+                aria-label={isFavorite ? "Quitar de favoritas" : "Añadir a favoritas"} data-tip={isFavorite ? "Quitar de favoritas" : "Añadir a favoritas"}><IconHeart /></button>
+            </div>
+            <span>{family.files.length} {family.files.length === 1 ? 'variable' : 'variables'} · {family.formats}</span>
           </div>
-          <span>{family.files.length} {family.files.length === 1 ? 'variable' : 'variables'} · {family.formats}</span>
+          <span className="seg"><SegmentedControl label="Vista" value={tab} onValueChange={setTab}
+            options={[{ value: 'styles', label: 'Estilos' }, { value: 'waterfall', label: 'Cascada' },
+              { value: 'glyphs', label: 'Glifos' }, { value: 'details', label: 'Detalles' }]} /></span>
+          <Button variant="secondary" size="sm" onClick={copyCss} data-tip="Copiar regla CSS (font-family)">
+            {cssCopied ? 'Copiado' : 'CSS'}
+          </Button>
+          <Button variant={allOn ? 'secondary' : 'primary'} size="sm" disabled={busy}
+            onClick={() => (remote ? onToggleFamily() : onToggleFiles(family.files.map((f) => f.file), !allOn))}>
+            {busy ? 'Descargando…' : allOn ? 'Desactivar todo' : 'Activar todo'}
+          </Button>
         </div>
-        <span className="seg"><SegmentedControl label="Vista" value={tab} onValueChange={setTab}
-          options={[{ value: 'styles', label: 'Estilos' }, { value: 'waterfall', label: 'Cascada' },
-            { value: 'glyphs', label: 'Glifos' }, { value: 'details', label: 'Detalles' }]} /></span>
-        <Button variant={allOn ? 'secondary' : 'primary'} size="sm" disabled={busy}
-          onClick={() => (remote ? onToggleFamily() : onToggleFiles(family.files.map((f) => f.file), !allOn))}>
-          {busy ? 'Descargando…' : allOn ? 'Desactivar todo' : 'Activar todo'}
-        </Button>
+        {(tab === 'styles' || tab === 'waterfall') && (
+          <div className="tracking-bar">
+            <span>Interletraje</span>
+            <span className="seg"><SegmentedControl label="Interletraje" value={tracking} onValueChange={setTracking}
+              options={[{ value: '-0.03em', label: 'Apretado' }, { value: '0em', label: 'Normal' }, { value: '0.08em', label: 'Abierto' }]} /></span>
+          </div>
+        )}
       </div>
 
-      {tab === 'styles' ? styles.map((f) => (
-        <StyleRow key={f.file} font={f} isActive={active.has(f.file)} text={text} size={size}
-          onToggle={remote ? undefined : () => onToggleFiles([f.file], !active.has(f.file))} />
-      )) : (
-        <div className="tab-body">
-          {styles.length > 1 && tab !== 'details' && (
-            <div className="style-select">
-              <Select label="Estilo" value={styleFile} onValueChange={setStyleFile}
-                options={styles.map((f) => ({ value: f.file, label: f.style }))} />
-            </div>
-          )}
-          {tab === 'waterfall' && <Waterfall file={styleFile} />}
-          {tab === 'glyphs' && <GlyphGrid file={styleFile} />}
-          {tab === 'details' && <Details file={(styles.find((f) => REGULAR.test(f.style)) ?? styles[0]).file} />}
-        </div>
-      )}
+      <div className="list detail-scroll">
+        {tab === 'styles' ? (
+          styles.map((f) => (
+            <StyleRow key={f.file} font={f} isActive={active.has(f.file)} text={text} size={size}
+              onToggle={remote ? undefined : () => onToggleFiles([f.file], !active.has(f.file))} />
+          ))
+        ) : (
+          <div className="tab-body">
+            {styles.length > 1 && tab !== 'details' && (
+              <div className="style-select">
+                <Select label="Estilo" value={styleFile} onValueChange={setStyleFile}
+                  options={styles.map((f) => ({
+                    value: f.file,
+                    label: styles.filter((s) => s.style === f.style).length > 1 ? `${f.style} · ${f.format}` : f.style,
+                  }))} />
+              </div>
+            )}
+            {tab === 'waterfall' && <Waterfall file={styleFile} />}
+            {tab === 'glyphs' && <GlyphGrid file={styleFile} />}
+            {tab === 'details' && <Details file={(styles.find((f) => REGULAR.test(f.style)) ?? styles[0]).file} />}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -380,21 +449,23 @@ function UpdatesSection({ settings, onChange }: { settings: Settings; onChange: 
   const [u, setU] = useState<UpdateState>({ status: 'idle' });
   useEffect(() => { window.api.updates.state().then(setU); return window.api.updates.onState(setU); }, []);
   const text = {
-    idle: '', checking: 'Buscando actualizaciones…', latest: 'Tienes la última versión.',
-    available: `Versión ${u.version} disponible.`, downloading: `Descargando ${u.version ?? ''}… ${u.percent ?? 0}%`,
+    idle: '', checking: 'Buscando actualizaciones⬦', latest: 'Tienes la última versión.',
+    available: `Versión ${u.version} disponible.`, downloading: `Descargando ${u.version ?? ''}⬦ ${u.percent ?? 0}%`,
     ready: `Versión ${u.version} lista. Se instalará al salir.`, error: `No se pudo comprobar: ${u.message}`,
   }[u.status];
   return (
     <section>
       <h2><ArrowSync16Filled />Actualizaciones</h2>
-      <SettingRow title="Actualizaciones automáticas" hint="Descarga las nuevas versiones en segundo plano y las instala al salir de FontVault.">
-        <Switch checked={settings.autoUpdate} onCheckedChange={(v) => onChange({ autoUpdate: v })} aria-label="Actualizaciones automáticas" />
-      </SettingRow>
-      <SettingRow title="Versión instalada" hint={text || `FontVault ${settings.version}`}>
-        {u.status === 'available' && !settings.autoUpdate ? <Button variant="primary" size="sm" onClick={window.api.updates.download}>Descargar</Button>
-          : u.status === 'ready' ? <Button variant="primary" size="sm" onClick={window.api.updates.install}>Reiniciar y actualizar</Button>
-          : <Button variant="secondary" size="sm" disabled={u.status === 'checking' || u.status === 'downloading'} onClick={window.api.updates.check}>Comprobar actualizaciones</Button>}
-      </SettingRow>
+      <div className="settings-group">
+        <SettingRow title="Actualizaciones automáticas" hint="Descarga las nuevas versiones en segundo plano y las instala al salir de FontVault.">
+          <Switch checked={settings.autoUpdate} onCheckedChange={(v) => onChange({ autoUpdate: v })} aria-label="Actualizaciones automáticas" />
+        </SettingRow>
+        <SettingRow title="Versión instalada" hint={text || `FontVault ${settings.version}`}>
+          {u.status === 'available' && !settings.autoUpdate ? <Button variant="primary" size="sm" onClick={window.api.updates.download}>Descargar</Button>
+            : u.status === 'ready' ? <Button variant="primary" size="sm" onClick={window.api.updates.install}>Reiniciar y actualizar</Button>
+            : <Button variant="secondary" size="sm" disabled={u.status === 'checking' || u.status === 'downloading'} onClick={window.api.updates.check}>Comprobar actualizaciones</Button>}
+        </SettingRow>
+      </div>
     </section>
   );
 }
@@ -428,74 +499,84 @@ function SettingsPage({ settings, onChange, folders, onAddFolder, onRemoveFolder
         <section>
           <h2><Folder16Filled />Carpetas de fuentes</h2>
           <p className="hint">FontVault lee las fuentes directamente de estas carpetas y sus subcarpetas. Los archivos no se copian ni se mueven.</p>
-          {folders.length === 0 && <p className="hint">Todavía no has añadido ninguna carpeta.</p>}
-          {folders.map((f) => (
-            <div className="folder-line" key={f}>
-              <span data-tip={f}>{f}</span>
-              <Button variant="secondary" size="sm" className="icon-only" onClick={() => onRemoveFolder(f)} aria-label={"Quitar " + f} data-tip="Quitar carpeta"><Delete16Filled /></Button>
-            </div>
-          ))}
-          <div><Button variant="secondary" size="sm" onClick={onAddFolder}>Añadir carpeta…</Button></div>
+          <div className="settings-group">
+            {folders.length === 0 && <p className="hint">Todavía no has añadido ninguna carpeta.</p>}
+            {folders.map((f) => (
+              <div className="folder-line" key={f}>
+                <span data-tip={f}>{f}</span>
+                <Button variant="secondary" size="sm" className="icon-only" onClick={() => onRemoveFolder(f)} aria-label={"Quitar " + f} data-tip="Quitar carpeta"><Delete16Filled /></Button>
+              </div>
+            ))}
+            <div><Button variant="secondary" size="sm" onClick={onAddFolder}>Añadir carpeta⬦</Button></div>
+          </div>
         </section>
 
         <section>
           <h2><WeatherMoon16Filled />Apariencia</h2>
-          <SettingRow title="Tema" hint="El modo oscuro también oscurece el panel de vista previa.">
-            <span className="seg"><SegmentedControl label="Tema" value={settings.theme} onValueChange={(v) => onChange({ theme: v as 'light' | 'dark' })}
-              options={[{ value: 'light', label: 'Claro' }, { value: 'dark', label: 'Oscuro' }]} /></span>
-          </SettingRow>
+          <div className="settings-group">
+            <SettingRow title="Tema" hint="El modo oscuro también oscurece el panel de vista previa.">
+              <span className="seg"><SegmentedControl label="Tema" value={settings.theme} onValueChange={(v) => onChange({ theme: v as 'light' | 'dark' })}
+                options={[{ value: 'light', label: 'Claro' }, { value: 'dark', label: 'Oscuro' }]} /></span>
+            </SettingRow>
+          </div>
         </section>
 
         <section>
           <h2><Eye16Filled />Visualización</h2>
-          <SettingRow title="Velocidad de scroll de la lista">
-            <div className="setting-select">
-              <Select label="Velocidad de scroll de la lista" value={settings.scrollSpeed}
-                onValueChange={(v) => onChange({ scrollSpeed: v as ScrollSpeed })}
-                options={[{ value: 'slow', label: 'Lenta' }, { value: 'normal', label: 'Normal' }, { value: 'fast', label: 'Rápida' }]} />
-            </div>
-          </SettingRow>
-          <SettingRow title="Efectos de sonido">
-            <Switch checked={settings.scrollSound} onCheckedChange={(v) => onChange({ scrollSound: v })} aria-label="Efectos de sonido" />
-          </SettingRow>
-          <SettingRow title="Agrupar fuentes en familias" hint="Si lo desactivas, cada estilo aparece como una fuente independiente en la lista.">
-            <Switch checked={settings.groupFamilies} onCheckedChange={(v) => onChange({ groupFamilies: v })} aria-label="Agrupar fuentes en familias" />
-          </SettingRow>
-          <SettingRow title="Tamaño de fuente predeterminado">
-            <div className="setting-select">
-              <Select label="Tamaño de fuente predeterminado" value={String(settings.size)}
-                onValueChange={(v) => onChange({ size: +v })}
-                options={SIZE_OPTIONS.some((o) => +o.value === settings.size) ? SIZE_OPTIONS
-                  : [...SIZE_OPTIONS, { value: String(settings.size), label: `${settings.size}px` }]} />
-            </div>
-          </SettingRow>
+          <div className="settings-group">
+            <SettingRow title="Velocidad de scroll de la lista">
+              <div className="setting-select">
+                <Select label="Velocidad de scroll de la lista" value={settings.scrollSpeed}
+                  onValueChange={(v) => onChange({ scrollSpeed: v as ScrollSpeed })}
+                  options={[{ value: 'slow', label: 'Lenta' }, { value: 'normal', label: 'Normal' }, { value: 'fast', label: 'Rápida' }]} />
+              </div>
+            </SettingRow>
+            <SettingRow title="Efectos de sonido">
+              <Switch checked={settings.scrollSound} onCheckedChange={(v) => onChange({ scrollSound: v })} aria-label="Efectos de sonido" />
+            </SettingRow>
+            <SettingRow title="Agrupar fuentes en familias" hint="Si lo desactivas, cada estilo aparece como una fuente independiente en la lista.">
+              <Switch checked={settings.groupFamilies} onCheckedChange={(v) => onChange({ groupFamilies: v })} aria-label="Agrupar fuentes en familias" />
+            </SettingRow>
+            <SettingRow title="Tamaño de fuente predeterminado">
+              <div className="setting-select">
+                <Select label="Tamaño de fuente predeterminado" value={String(settings.size)}
+                  onValueChange={(v) => onChange({ size: +v })}
+                  options={SIZE_OPTIONS.some((o) => +o.value === settings.size) ? SIZE_OPTIONS
+                    : [...SIZE_OPTIONS, { value: String(settings.size), label: `${settings.size}px` }]} />
+              </div>
+            </SettingRow>
+          </div>
         </section>
 
         <section>
           <h2><TextQuote16Filled />Textos de ejemplo</h2>
           <p className="hint">El primero de la lista se usa como texto de vista previa predeterminado.</p>
-          {settings.samples.map((s, i) => (
-            <div className="sample-line" key={i}>
-              <Input label={`Texto de ejemplo ${i + 1}`} value={s} onChange={(e) => setSample(i, e.target.value)} />
-              <Button variant="ghost" size="sm" className="icon-only" aria-label="Eliminar texto" data-tip="Eliminar"
-                disabled={settings.samples.length === 1}
-                onClick={() => onChange({ samples: settings.samples.filter((_, j) => j !== i) })}>×</Button>
-            </div>
-          ))}
-          <div><Button variant="secondary" size="sm" onClick={() => onChange({ samples: [...settings.samples, ''] })}>Añadir texto</Button></div>
+          <div className="settings-group">
+            {settings.samples.map((s, i) => (
+              <div className="sample-line" key={i}>
+                <Input label={`Texto de ejemplo ${i + 1}`} value={s} onChange={(e) => setSample(i, e.target.value)} />
+                <Button variant="ghost" size="sm" className="icon-only" aria-label="Eliminar texto" data-tip="Eliminar"
+                  disabled={settings.samples.length === 1}
+                  onClick={() => onChange({ samples: settings.samples.filter((_, j) => j !== i) })}>�</Button>
+              </div>
+            ))}
+            <div><Button variant="secondary" size="sm" onClick={() => onChange({ samples: [...settings.samples, ''] })}>Añadir texto</Button></div>
+          </div>
         </section>
 
         <section>
           <h2><Settings16Filled />Comportamiento</h2>
-          <SettingRow title="Ocultar en la bandeja al cerrar" hint="Al cerrar la ventana, FontVault sigue funcionando en la bandeja del sistema y tus fuentes siguen activas. Para salir, usa el menú del icono.">
-            <Switch checked={settings.hideToTray} onCheckedChange={(v) => onChange({ hideToTray: v })} aria-label="Ocultar en la bandeja al cerrar" />
-          </SettingRow>
-          <SettingRow title="Reactivar fuentes al abrir" hint="Vuelve a activar las fuentes que estaban activas al cerrar la app.">
-            <Switch checked={settings.restoreActive} onCheckedChange={(v) => onChange({ restoreActive: v })} aria-label="Reactivar fuentes al abrir" />
-          </SettingRow>
-          <SettingRow title="Iniciar con Windows" hint="Abre FontVault minimizado en la bandeja del sistema al iniciar sesión.">
-            <Switch checked={settings.autoStart} onCheckedChange={(v) => onChange({ autoStart: v })} aria-label="Iniciar con Windows" />
-          </SettingRow>
+          <div className="settings-group">
+            <SettingRow title="Ocultar en la bandeja al cerrar" hint="Al cerrar la ventana, FontVault sigue funcionando en la bandeja del sistema y tus fuentes siguen activas. Para salir, usa el menú del icono.">
+              <Switch checked={settings.hideToTray} onCheckedChange={(v) => onChange({ hideToTray: v })} aria-label="Ocultar en la bandeja al cerrar" />
+            </SettingRow>
+            <SettingRow title="Reactivar fuentes al abrir" hint="Vuelve a activar las fuentes que estaban activas al cerrar la app.">
+              <Switch checked={settings.restoreActive} onCheckedChange={(v) => onChange({ restoreActive: v })} aria-label="Reactivar fuentes al abrir" />
+            </SettingRow>
+            <SettingRow title="Iniciar con Windows" hint="Abre FontVault minimizado en la bandeja del sistema al iniciar sesión.">
+              <Switch checked={settings.autoStart} onCheckedChange={(v) => onChange({ autoStart: v })} aria-label="Iniciar con Windows" />
+            </SettingRow>
+          </div>
         </section>
 
         <UpdatesSection settings={settings} onChange={onChange} />
@@ -575,6 +656,14 @@ function App() {
   const [query, setQuery] = useState('');
   const [text, setText] = useState(DEFAULT_TEXT);
   const [size, setSize] = useState(56);
+  const [uppercase, setUppercase] = useState(false);
+  const [fontLayout, setFontLayout] = useState<'list' | 'grid'>(() => {
+    try { return localStorage.getItem('fv-font-layout') === 'list' ? 'list' : 'grid'; } catch { return 'grid'; }
+  });
+  const changeFontLayout = (v: 'list' | 'grid') => {
+    try { localStorage.setItem('fv-font-layout', v); } catch {}
+    startTransition(() => setFontLayout(v));
+  };
   const [settings, setSettings] = useState<Settings | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Aplicamos el tema a toda la página (los tokens de Arc y los nuestros cuelgan de data-theme)
@@ -591,8 +680,44 @@ function App() {
   const [failedDownloads, setFailedDownloads] = useState<Set<string>>(new Set());
   const [gCategory, setGCategory] = useState('all');
   const [gSort, setGSort] = useState<'popular' | 'az'>('popular');
-  const [mode, setMode] = useState<'fonts' | 'icons'>('fonts');
+  const [mode, setMode] = useState<'fonts' | 'icons' | 'versus'>('fonts');
+  const [sidebarOpen, setSidebarOpen] = useState(() => { try { return localStorage.getItem('fv-sidebar-open') !== '0'; } catch { return true; } });
+  const toggleSidebar = () => setSidebarOpen((o) => {
+    const next = !o;
+    try { localStorage.setItem('fv-sidebar-open', next ? '1' : '0'); } catch {}
+    return next;
+  });
+  const searchWrapRef = useRef<HTMLDivElement>(null);
   const icons = useIcons();
+
+  // Atajos de teclado de escritorio: Ctrl+K buscar, Ctrl+B sidebar, Ctrl+1/2 módulos, Escape volver
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchWrapRef.current?.querySelector('input')?.focus();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        toggleSidebar();
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '1') {
+        e.preventDefault();
+        setMode('fonts'); setSettingsOpen(false);
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '2') {
+        e.preventDefault();
+        setMode('icons'); setSettingsOpen(false);
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '3') {
+        e.preventDefault();
+        setMode('versus'); setSettingsOpen(false);
+      } else if (e.key === 'Escape' && !e.defaultPrevented) {
+        const tag = (e.target as HTMLElement)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        if (settingsOpen) setSettingsOpen(false);
+        else if (opened) setOpened(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [settingsOpen, opened]);
 
   // Velocidad de scroll: multiplicamos el desplazamiento de la rueda en las listas
   const scrollFactor = SCROLL_FACTOR[settings?.scrollSpeed ?? 'normal'];
@@ -747,36 +872,86 @@ function App() {
 
   const sel = (k: Filter['kind']) => filter.kind === k;
 
+  const searchValue = mode === 'icons' ? icons.query : query;
+  const onSearchChange = (v: string) => {
+    if (settingsOpen) setSettingsOpen(false);
+    if (mode === 'icons') { icons.setQuery(v); icons.setView({ kind: 'explore' }); }
+    else setQuery(v);
+  };
+
+  const viewLabel = filter.kind === 'all' ? 'Todas'
+    : filter.kind === 'favorites' ? 'Favoritas'
+    : filter.kind === 'active' ? 'Activas'
+    : filter.kind === 'inactive' ? 'Inactivas'
+    : filter.kind === 'provider' ? providerName(filter.id)
+    : folderName(filter.folder);
+
   return (
-    <div className="shell">
+    <div className={'shell' + (sidebarOpen ? '' : ' collapsed')}>
       <GlobalTooltip />
+      <Toast />
       <ResizeHandles />
       <header className="topbar">
-        <img className="brand" src="build/icon.png" alt="FontVault" draggable={false} />
-        <button className="topbar-btn" onClick={() => setSettingsOpen((o) => !o)} aria-pressed={settingsOpen} aria-label="Ajustes" data-tip="Ajustes"><IconGear /></button>
-        <WindowControls />
+        <div className="topbar-left">
+          <img className="brand" src="build/icon.png" alt="FontVault" draggable={false} />
+          <button type="button" className={'topbar-btn' + (sidebarOpen ? ' on' : '')} onClick={toggleSidebar}
+            aria-label={sidebarOpen ? 'Ocultar barra lateral' : 'Mostrar barra lateral'}
+            data-tip={(sidebarOpen ? 'Ocultar barra lateral' : 'Mostrar barra lateral') + ' (Ctrl+B)'}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <rect x="2" y="2.5" width="12" height="11" rx="2.5" />
+              <path d="M6 2.5v11" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="topbar-search" ref={searchWrapRef} onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          e.preventDefault();
+          if (searchValue) onSearchChange('');
+          else (e.target as HTMLElement).blur();
+        }}>
+          <SearchField label={mode === 'icons' ? 'Buscar iconos' : 'Buscar fuentes'}
+            placeholder={mode === 'icons' ? 'Buscar iconos⬦ (Ctrl+K)' : 'Buscar fuentes⬦ (Ctrl+K)'}
+            value={searchValue} onValueChange={onSearchChange} />
+        </div>
+
+        <div className="topbar-right">
+          <button type="button" className="topbar-btn" onClick={() => settings && updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })}
+            aria-label="Cambiar tema" data-tip={settings?.theme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}>
+            <WeatherMoon16Filled />
+          </button>
+          <WindowControls />
+        </div>
       </header>
 
-      <aside className="sidebar">
-        <div className="mode-switch seg">
-          <SegmentedControl label="Biblioteca" value={mode} onValueChange={(m) => { setMode(m as 'fonts' | 'icons'); setSettingsOpen(false); }}
-            options={[{ value: 'fonts', label: 'Fuentes', accessory: <TextFont16Filled className="seg-ico" /> },
-              { value: 'icons', label: 'Iconos', accessory: <Shapes16Filled className="seg-ico" /> }]} />
-        </div>
-        {mode === 'icons' ? <IconsSidebar state={icons} /> : (<>
-        <div className="sidebar-search">
-          <SearchField label="Buscar fuentes" placeholder="Buscar fuentes…" value={query} onValueChange={setQuery} />
-        </div>
+      <aside className="rail" aria-label="Módulos">
+        <button type="button" className={'rail-btn' + (mode === 'fonts' && !settingsOpen ? ' active' : '')}
+          onClick={() => { setMode('fonts'); setSettingsOpen(false); }}
+          aria-label="Fuentes" data-tip="Fuentes"><TextFont16Filled /></button>
+        <button type="button" className={'rail-btn' + (mode === 'icons' && !settingsOpen ? ' active' : '')}
+          onClick={() => { setMode('icons'); setSettingsOpen(false); }}
+          aria-label="Iconos" data-tip="Iconos (Ctrl+2)"><Shapes16Filled /></button>
+        <button type="button" className={'rail-btn' + (mode === 'versus' && !settingsOpen ? ' active' : '')}
+          onClick={() => { setMode('versus'); setSettingsOpen(false); }}
+          aria-label="Comparar fuentes" data-tip="Comparar fuentes (Ctrl+3)"><ArrowSwap16Filled /></button>
+        <div className="rail-spacer" />
+        <button type="button" className={'rail-btn' + (settingsOpen ? ' active' : '')}
+          onClick={() => setSettingsOpen((o) => !o)} aria-label="Ajustes" data-tip="Ajustes"><Settings16Filled /></button>
+      </aside>
+
+      <aside className="sidebar" aria-hidden={!sidebarOpen}>
+        {mode === 'icons' ? <IconsSidebar state={icons} /> : (
         <nav>
-          <NavItem label="Todas" icon={<TextFont16Filled />} count={merged.length} selected={sel('all')} onClick={() => setFilter({ kind: 'all' })} />
-          <NavItem label="Favoritas" icon={<Heart16Filled />} count={favorites.length} selected={sel('favorites')} onClick={() => setFilter({ kind: 'favorites' })} />
-          <NavItem label="Activas" icon={<CheckmarkCircle16Filled />} tone="green" count={activeCount} selected={sel('active')} onClick={() => setFilter({ kind: 'active' })} />
-          <NavItem label="Inactivas" icon={<Circle16Filled />} count={merged.length - activeCount} selected={sel('inactive')} onClick={() => setFilter({ kind: 'inactive' })} />
+          <h2>Biblioteca</h2>
+          <NavItem label="Todas" icon={<TextFont16Filled />} count={merged.length} selected={sel('all')} onClick={() => { setSettingsOpen(false); setFilter({ kind: 'all' }); }} />
+          <NavItem label="Favoritas" icon={<Heart16Filled />} count={favorites.length} selected={sel('favorites')} onClick={() => { setSettingsOpen(false); setFilter({ kind: 'favorites' }); }} />
+          <NavItem label="Activas" icon={<CheckmarkCircle16Filled />} tone="green" count={activeCount} selected={sel('active')} onClick={() => { setSettingsOpen(false); setFilter({ kind: 'active' }); }} />
+          <NavItem label="Inactivas" icon={<Circle16Filled />} count={merged.length - activeCount} selected={sel('inactive')} onClick={() => { setSettingsOpen(false); setFilter({ kind: 'inactive' }); }} />
 
           <h2>Proveedores</h2>
           {PROVIDERS.map((p) => (
             <NavItem key={p.id} label={p.name} icon={<Globe16Filled />} count={catalogs[p.id]?.length}
-              selected={filter.kind === 'provider' && filter.id === p.id} onClick={() => { setFilter({ kind: 'provider', id: p.id }); if (!p.popularity) setGSort('az'); }} />
+              selected={filter.kind === 'provider' && filter.id === p.id} onClick={() => { setSettingsOpen(false); setFilter({ kind: 'provider', id: p.id }); if (!p.popularity) setGSort('az'); }} />
           ))}
 
           <h2>Carpetas</h2>
@@ -784,38 +959,46 @@ function App() {
           {trees.map((tree) => (
             <FolderTree key={tree.path} node={tree} depth={0}
               selected={filter.kind === 'folder' ? filter.folder : null}
-              onSelect={(folder) => setFilter({ kind: 'folder', folder })} />
+              onSelect={(folder) => { setSettingsOpen(false); setFilter({ kind: 'folder', folder }); }} />
           ))}
         </nav>
-        </>)}
+        )}
       </aside>
 
       <main className="content">
-        {mode === 'icons' && !settingsOpen ? <IconsMain state={icons} /> : (<>
+        {mode === 'versus' && !settingsOpen ? (
+          <VersusView families={merged} isActive={isActive} onToggle={toggle} text={text} onText={setText} useFace={useFace} />
+        ) : mode === 'icons' && !settingsOpen ? <IconsMain state={icons} /> : (<>
         {settingsOpen && settings && (
           <SettingsPage settings={settings} onChange={updateSettings} folders={folders}
             onAddFolder={addFolder} onRemoveFolder={removeFolder} onClose={() => setSettingsOpen(false)} />
         )}
         <div className="toolbar" hidden={settingsOpen}>
+          {!sidebarOpen && !openedFamily && <span className="toolbar-context">{viewLabel}</span>}
+          {query.trim() && !openedFamily && <span className="toolbar-count">{visible.length} {visible.length === 1 ? 'resultado' : 'resultados'}</span>}
           <span className="toolbar-label" aria-hidden="true">Tamaño</span>
           <div className="toolbar-slider">
             <Slider label="Tamaño" value={size} onValueChange={(v) => { if (v !== size) playTick(); setSize(v); }} min={12} max={160} format={(v) => `${v}px`} showValue={false} />
           </div>
           <span className="toolbar-value">{size}px</span>
-          <Button variant="secondary" size="sm" className="icon-only" onClick={() => { setSize(settings?.size ?? 56); setText(settings?.samples[0] || DEFAULT_TEXT); }} aria-label="Restablecer"><IconReset /></Button>
+          {!openedFamily && (
+            <span className="seg"><SegmentedControl label="Vista de fuentes" value={fontLayout} onValueChange={(v) => changeFontLayout(v as 'list' | 'grid')}
+              options={[{ value: 'grid', label: 'Cuadrícula' }, { value: 'list', label: 'Lista' }]} /></span>
+          )}
+          <Button variant={uppercase ? 'primary' : 'secondary'} size="sm" className="icon-only" onClick={() => setUppercase((u) => !u)}
+            aria-pressed={uppercase} aria-label="Todo mayúsculas" data-tip="Todo mayúsculas">AA</Button>
+          <Button variant="secondary" size="sm" className="icon-only" onClick={() => { setSize(settings?.size ?? 56); setText(settings?.samples[0] || DEFAULT_TEXT); setUppercase(false); }} aria-label="Restablecer" data-tip="Restablecer"><IconReset /></Button>
         </div>
 
         {openedFamily && !settingsOpen && (
-          <div className="list">
-            <FamilyDetail family={openedFamily} active={active} text={text} size={size}
-              onBack={() => setOpened(null)} onToggleFiles={toggleFiles}
-              isFavorite={favorites.includes(openedFamily.name)} onFavorite={() => toggleFavorite(openedFamily.name)}
-              familyActive={isActive(openedFamily)} busy={downloading.has(famKey(openedFamily))} onToggleFamily={() => toggle(openedFamily)} />
-          </div>
+          <FamilyDetail family={openedFamily} active={active} text={text} size={size} uppercase={uppercase}
+            onBack={() => setOpened(null)} onToggleFiles={toggleFiles}
+            isFavorite={favorites.includes(openedFamily.name)} onFavorite={() => toggleFavorite(openedFamily.name)}
+            familyActive={isActive(openedFamily)} busy={downloading.has(famKey(openedFamily))} onToggleFamily={() => toggle(openedFamily)} />
         )}
 
         {/* La lista se oculta en lugar de desmontarse para conservar el scroll */}
-        <div className="list" hidden={!!openedFamily || settingsOpen} style={{ '--sample-size': `${size}px` } as React.CSSProperties}>
+        <div className={'list' + (uppercase ? ' upper' : '') + (fontLayout === 'grid' ? ' font-grid-mode' : '')} hidden={!!openedFamily || settingsOpen} style={{ '--sample-size': `${size}px` } as React.CSSProperties}>
           {filter.kind === 'provider' && (
             <div className="collections-head provider-head">
               <div className="setting-select wide">
@@ -824,36 +1007,38 @@ function App() {
               </div>
               <div className="setting-select">
                 <Select label="Orden" value={gSort} onValueChange={(v) => setGSort(v as 'popular' | 'az')}
-                  options={[...(PROVIDERS.find((p) => p.id === filter.id)?.popularity ? [{ value: 'popular', label: 'Más populares' }] : []), { value: 'az', label: 'A–Z' }]} />
+                  options={[...(PROVIDERS.find((p) => p.id === filter.id)?.popularity ? [{ value: 'popular', label: 'Más populares' }] : []), { value: 'az', label: 'A�Z' }]} />
               </div>
               <span className="muted-count">{visible.length.toLocaleString('es')} familias</span>
             </div>
           )}
           {filter.kind === 'provider' ? (
-            !catalogs[filter.id] ? <p className="empty">Cargando {providerName(filter.id)}…</p>
+            !catalogs[filter.id] ? <p className="empty">Cargando {providerName(filter.id)}⬦</p>
             : catalogs[filter.id]!.length === 0 ? <p className="empty">No se pudo cargar {providerName(filter.id)}. Revisa tu conexión a internet.</p>
-            : visible.slice(0, limit).map((fam) => (
-              <FamilyRow key={famKey(fam)} family={fam} isActive={isActive(fam)} busy={downloading.has(famKey(fam))} error={failedDownloads.has(famKey(fam))} text={text}
+            : <div className={fontLayout === 'grid' ? 'font-grid' : undefined}>{visible.slice(0, limit).map((fam) => (
+              <FamilyRow key={famKey(fam)} family={fam} isActive={isActive(fam)} busy={downloading.has(famKey(fam))} error={failedDownloads.has(famKey(fam))} grid={fontLayout === 'grid'} text={text}
                 onToggle={onToggleRow} onOpen={onOpenRow} />
-            ))
-          ) : loading ? <p className="empty">Cargando biblioteca…</p>
+            ))}</div>
+          ) : loading ? <p className="empty">Cargando biblioteca⬦</p>
             : folders.length === 0 && filter.kind === 'folder' ? (
               <div className="empty">
                 <p>Añade una carpeta con fuentes para empezar.</p>
                 <Button size="sm" onClick={addFolder}>Añadir carpeta</Button>
               </div>
             ) : visible.length === 0 ? <p className="empty">Ninguna fuente coincide.</p>
-            : visible.slice(0, limit).map((fam) => (
-              <FamilyRow key={famKey(fam)} family={fam} isActive={isActive(fam)} busy={downloading.has(famKey(fam))} error={failedDownloads.has(famKey(fam))} showSource={filter.kind !== 'folder'} text={text} onToggle={onToggleRow} onOpen={onOpenRow} />
-            ))}
+            : <div className={fontLayout === 'grid' ? 'font-grid' : undefined}>{visible.slice(0, limit).map((fam) => (
+              <FamilyRow key={famKey(fam)} family={fam} isActive={isActive(fam)} busy={downloading.has(famKey(fam))} error={failedDownloads.has(famKey(fam))} showSource={filter.kind !== 'folder'} grid={fontLayout === 'grid'} text={text} onToggle={onToggleRow} onOpen={onOpenRow} />
+            ))}</div>}
           {visible.length > limit && (
             <LoadMore onVisible={() => setLimit((l) => l + PAGE)} />
           )}
         </div>
 
-        <div className="sample-bar" hidden={settingsOpen}>
-          <Input label="Texto de ejemplo" value={text} onChange={(e) => setText(e.target.value)} placeholder="Escribe un texto de ejemplo" />
-          <SamplePicker samples={settings?.samples ?? [DEFAULT_TEXT]} current={text} onPick={setText} />
+        <div className={'sample-bar-wrap' + (fontLayout === 'grid' && !openedFamily ? ' collapsed' : '')} hidden={settingsOpen} aria-hidden={fontLayout === 'grid' && !openedFamily}>
+          <div className="sample-bar">
+            <Input label="Texto de ejemplo" value={text} onChange={(e) => setText(e.target.value)} placeholder="Escribe un texto de ejemplo" />
+            <SamplePicker samples={settings?.samples ?? [DEFAULT_TEXT]} current={text} onPick={setText} />
+          </div>
         </div>
         </>)}
       </main>

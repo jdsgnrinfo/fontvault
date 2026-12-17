@@ -54,6 +54,7 @@ async function googleRefs(family) {
   if (!googleLists.has(family)) {
     const list = parseGoogle(await (await fetchOk(`https://fonts.google.com/download/list?family=${encodeURIComponent(family)}`)).text());
     googleLists.set(family, list.manifest.fileRefs.filter((r) => /\.(ttf|otf)$/i.test(r.filename)));
+    if (googleLists.size > 100) googleLists.delete(googleLists.keys().next().value);
   }
   return googleLists.get(family);
 }
@@ -83,7 +84,7 @@ const google = {
   async styleUrl(key) {
     const { family, weight, italic } = splitKey(key);
     const refs = await googleRefs(family);
-    const want = styleName(weight, italic), base = family.replace(/\s+/g, '');
+    const want = styleName(weight, italic), base = family.replace(/\s+/g, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const pick = refs.find((r) => new RegExp(`(^|/)${base}-${want}\\.(ttf|otf)$`, 'i').test(r.filename))
       ?? refs.find((r) => !r.filename.startsWith('static/') && /italic/i.test(r.filename) === italic)
       ?? refs.find((r) => !r.filename.startsWith('static/')) ?? refs[0];

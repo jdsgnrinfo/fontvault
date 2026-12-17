@@ -144,6 +144,8 @@ app.whenReady().then(async () => {
   dragIcon = nativeImage.createFromPath(path.join(__dirname, 'build', 'icon.png')).resize({ width: 32, height: 32 });
 });
 
+app.on('before-quit', () => { fs.rm(DRAG_DIR, { recursive: true, force: true }).catch(() => {}); });
+
 ipcMain.on('icons:startDrag', (e, name, svg) => {
   const fsSync = require('fs');
   fsSync.mkdirSync(DRAG_DIR, { recursive: true });

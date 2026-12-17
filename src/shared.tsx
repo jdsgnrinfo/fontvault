@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export const svg = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
 export const IconBack = () => <svg {...svg}><path d="M19 12H5M12 19l-7-7 7-7" /></svg>;
@@ -39,15 +39,19 @@ const TIP_DELAY = 500;
 const TIP_WARM = 400; // tras cerrar uno, el siguiente aparece al instante durante este tiempo
 
 export function GlobalTooltip() {
-  const [tip, setTip] = useState<{ text: string; x: number; y: number; below: boolean; instant: boolean } | null>(null);
+  const [tip, setTip] = useState<{ text: string; x: number; y: number; side: 'top' | 'below' | 'right'; instant: boolean } | null>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let timer = 0, lastClose = 0, current: HTMLElement | null = null;
     const show = (el: HTMLElement) => {
       const r = el.getBoundingClientRect();
+      const instant = performance.now() - lastClose < TIP_WARM;
+      if (el.closest('.rail')) {
+        setTip({ text: el.dataset.tip!, x: r.right + 8, y: r.top + r.height / 2, side: 'right', instant });
+        return;
+      }
       const below = r.top < 56;
-      // Se mantiene dentro de la ventana aunque el elemento esté pegado a un borde
-      const x = Math.min(window.innerWidth - 128, Math.max(128, r.left + r.width / 2));
-      setTip({ text: el.dataset.tip!, x, y: below ? r.bottom + 8 : r.top - 8, below, instant: performance.now() - lastClose < TIP_WARM });
+      setTip({ text: el.dataset.tip!, x: r.left + r.width / 2, y: below ? r.bottom + 8 : r.top - 8, side: below ? 'below' : 'top', instant });
     };
     const hide = () => {
       clearTimeout(timer);
@@ -89,11 +93,42 @@ export function GlobalTooltip() {
       window.removeEventListener('blur', hide);
     };
   }, []);
+
+  // Ajusta horizontalmente usando el ancho real del tooltip para no salirse de la ventana ni desplazarse de más
+  useLayoutEffect(() => {
+    const el = tipRef.current;
+    if (!el || !tip || tip.side === 'right') return;
+    const half = el.getBoundingClientRect().width / 2;
+    const vw = document.documentElement.clientWidth;
+    const clamped = Math.min(vw - half - 8, Math.max(half + 8, tip.x));
+    el.style.left = clamped + 'px';
+  }, [tip]);
+
   if (!tip) return null;
   return (
-    <div role="tooltip" className={'arc-tip' + (tip.below ? ' below' : '') + (tip.instant ? ' instant' : '')}
+    <div ref={tipRef} role="tooltip"
+      className={'arc-tip' + (tip.side !== 'top' ? ' ' + tip.side : '') + (tip.instant ? ' instant' : '')}
       style={{ left: tip.x, top: tip.y }}>{tip.text}</div>
   );
+}
+
+// Aviso breve flotante para confirmar acciones de copia sin interrumpir el flujo
+let toastListener: ((msg: string) => void) | null = null;
+export function showToast(msg: string) { toastListener?.(msg); }
+
+export function Toast() {
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    let timer = 0;
+    toastListener = (m) => {
+      setMsg(m);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setMsg(null), 1400);
+    };
+    return () => { toastListener = null; clearTimeout(timer); };
+  }, []);
+  if (!msg) return null;
+  return <div className="fv-toast" role="status" aria-live="polite">{msg}</div>;
 }
 
 // La ventana no tiene marco grueso de Windows (así no aparece su borde oscuro de 1px),

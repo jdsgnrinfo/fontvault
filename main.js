@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell, nativeTheme, clipboard } = require('electron');
 // Evita pantallas en blanco en Windows con gráficas híbridas (ANGLE/D3D11)
 app.disableHardwareAcceleration();
 const { autoUpdater } = require('electron-updater');
@@ -159,10 +159,18 @@ ipcMain.handle('removeFolder', async (_e, folder) => {
   await saveStore();
 });
 
+const PROVIDERS_ROOT = path.resolve(app.getPath('userData'), 'providers');
+function isAllowedFontPath(file) {
+  const resolved = path.resolve(String(file));
+  if (resolved.startsWith(PROVIDERS_ROOT + path.sep)) return true;
+  return store.folders.some((dir) => resolved.startsWith(path.resolve(dir) + path.sep));
+}
+
 ipcMain.handle('readFont', async (_e, file) => {
   // "gf:Familia:estilo" (y "fsh:", "fso:") es una vista previa de un proveedor que se descarga al vuelo
   const remote = providers.parse(file);
   if (remote) return providers.readPreview(remote);
+  if (!isAllowedFontPath(file)) throw new Error('Ruta de fuente no permitida');
   const buf = await fs.readFile(file);
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
 });
@@ -177,6 +185,8 @@ ipcMain.handle('fontInfo', async (_e, file) => {
   const remote = providers.parse(file);
   if (remote) {
     try { file = await providers.styleFile(remote); } catch { return null; }
+  } else if (!isAllowedFontPath(file)) {
+    return null;
   }
   const st = await fs.stat(file).catch(() => null);
   const hit = infoCache.get(file);
@@ -312,6 +322,15 @@ ipcMain.handle('win:getBounds', () => win.getBounds());
 ipcMain.on('win:setBounds', (_e, b) => {
   const [minW, minH] = win.getMinimumSize();
   win.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Math.max(minW, Math.round(b.width)), height: Math.max(minH, Math.round(b.height)) });
+});
+// Captura una región de la ventana (p. ej. el lienzo de Estudio) y la copia como imagen PNG al portapapeles
+ipcMain.handle('win:captureRect', async (_e, r) => {
+  if (!win || !r || r.width <= 0 || r.height <= 0) return false;
+  try {
+    const img = await win.webContents.capturePage({ x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) });
+    clipboard.writeImage(img);
+    return true;
+  } catch { return false; }
 });
 
 app.whenReady().then(async () => {
