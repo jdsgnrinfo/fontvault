@@ -49,7 +49,7 @@ body { font-family: 'Segoe UI', var(--font-body); background: var(--background);
 .empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; color: var(--text-secondary); padding: 24px 0; margin: 0; }
 
 /* Barra de muestra fija abajo: anima solo transform + opacity (cero relayout de la lista) */
-.sample-bar-wrap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; background: linear-gradient(to top, var(--background) 78%, transparent); transition: transform .18s var(--ease-standard), opacity .14s var(--ease-standard); }
+.sample-bar-wrap { position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; background: var(--background); transition: transform .18s var(--ease-standard), opacity .14s var(--ease-standard); }
 .sample-bar-wrap.collapsed { transform: translateY(100%); opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .sample-bar-wrap { transition: none; } }
 .sample-bar { padding: 10px 20px 14px; }

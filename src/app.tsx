@@ -662,7 +662,7 @@ function App() {
   });
   const changeFontLayout = (v: 'list' | 'grid') => {
     try { localStorage.setItem('fv-font-layout', v); } catch {}
-    startTransition(() => setFontLayout(v));
+    startTransition(() => { setLimit(PAGE); setFontLayout(v); });
   };
   const [settings, setSettings] = useState<Settings | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
