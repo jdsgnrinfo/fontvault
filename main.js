@@ -11,7 +11,6 @@ require('v8').setFlagsFromString('--expose-gc');
 const collectGarbage = require('vm').runInNewContext('gc');
 require('./icons');
 const providers = require('./providers');
-const sync = require('./sync');
 const APP_ICON = path.join(__dirname, 'build', 'icon.png');
 
 const FONT_EXT = new Set(['.ttf', '.otf', '.ttc', '.woff', '.woff2']);
@@ -48,93 +47,8 @@ function writeAtomic(file, data) {
   writeQueues.set(file, next);
   return next;
 }
-let syncTimer = null;
-function buildSyncPayload() {
-  const { autoStart, ...portableSettings } = store.settings;
-  const providerActive = {};
-  const providerFileSet = new Set();
-  for (const [pid, fams] of Object.entries(store.providerFiles ?? {})) {
-    const names = [];
-    for (const [name, files] of Object.entries(fams)) {
-      files.forEach((f) => providerFileSet.add(f));
-      if (files.some((f) => active.has(f))) names.push(name);
-    }
-    if (names.length) providerActive[pid] = names;
-  }
-  // Para fuentes locales sincronizamos el nombre de familia (las rutas de disco cambian entre PCs)
-  const localActiveFamilies = new Set();
-  if (scanCache) {
-    for (const f of active) {
-      if (!providerFileSet.has(f) && scanCache[f]?.family) localActiveFamilies.add(scanCache[f].family);
-    }
-  }
-  return {
-    updatedAt: store.updatedAt || new Date().toISOString(),
-    favorites: store.favorites ?? [],
-    iconFavorites: store.iconFavorites ?? [],
-    settings: portableSettings,
-    providerActive,
-    localActiveFamilies: [...localActiveFamilies],
-  };
-}
-async function applySyncPayload(remote) {
-  if (!remote || typeof remote !== 'object') return;
-  if (Array.isArray(remote.favorites)) store.favorites = remote.favorites;
-  if (Array.isArray(remote.iconFavorites)) store.iconFavorites = remote.iconFavorites;
-  if (remote.settings && typeof remote.settings === 'object') {
-    const { autoStart, ...portable } = remote.settings;
-    store.settings = { ...store.settings, ...portable };
-  }
-  // Descarga y activa las familias de proveedores activas en el otro equipo
-  if (remote.providerActive && typeof remote.providerActive === 'object') {
-    for (const [pid, names] of Object.entries(remote.providerActive)) {
-      if (!Array.isArray(names)) continue;
-      for (const family of names) {
-        try {
-          const files = await providers.download(pid, family);
-          store.providerFiles = { ...store.providerFiles, [pid]: { ...store.providerFiles?.[pid], [family]: files } };
-          for (const file of files) if (gdi.activate(file)) active.add(file);
-        } catch {}
-      }
-    }
-  }
-  // Activa fuentes locales que coincidan por nombre de familia en este equipo
-  if (Array.isArray(remote.localActiveFamilies) && remote.localActiveFamilies.length) {
-    const want = new Set(remote.localActiveFamilies);
-    const cache = await loadScanCache();
-    for (const [file, meta] of Object.entries(cache)) {
-      if (want.has(meta.family) && gdi.activate(file)) active.add(file);
-    }
-  }
-  store.updatedAt = remote.updatedAt || new Date().toISOString();
-  await writeAtomic(STORE, JSON.stringify({ ...store, active: [...active] }, null, 2));
-  win?.webContents.send('sync:applied', {
-    favorites: store.favorites,
-    iconFavorites: store.iconFavorites,
-    settings: store.settings,
-    active: [...active],
-    providerFiles: store.providerFiles ?? {},
-  });
-}
-async function runSync() {
-  const remote = await sync.pull();
-  if (remote?.updatedAt && (!store.updatedAt || remote.updatedAt > store.updatedAt)) {
-    await applySyncPayload(remote);
-    return { status: await sync.status(), action: 'pulled' };
-  }
-  await sync.push(buildSyncPayload());
-  return { status: await sync.status(), action: 'pushed' };
-}
-function scheduleSync() {
-  clearTimeout(syncTimer);
-  syncTimer = setTimeout(async () => {
-    try { if ((await sync.status()).connected) await sync.push(buildSyncPayload()); } catch {}
-  }, 3000);
-}
 function saveStore() {
   store.active = [...active];
-  store.updatedAt = new Date().toISOString();
-  scheduleSync();
   return writeAtomic(STORE, JSON.stringify(store, null, 2));
 }
 
@@ -485,12 +399,18 @@ function initUpdates() {
 ipcMain.handle('update:state', () => updateState);
 ipcMain.on('update:check', checkUpdates);
 ipcMain.on('update:download', () => autoUpdater.downloadUpdate().catch(() => {}));
-ipcMain.on('update:install', () => { quitting = true; autoUpdater.quitAndInstall(true, true); });
-
-ipcMain.handle('sync:status', () => sync.status());
-ipcMain.handle('sync:connect', async () => { await sync.connect(); return runSync(); });
-ipcMain.handle('sync:now', () => runSync());
-ipcMain.handle('sync:disconnect', () => sync.disconnect());
+ipcMain.on('update:install', () => {
+  quitting = true;
+  // Cierra bandeja, watchers y ventana al instante para que el instalador NSIS no espere al cierre lento
+  tray?.destroy();
+  tray = null;
+  for (const w of watchers.values()) w.close();
+  watchers.clear();
+  gdi.deactivateAll(active);
+  active.clear();
+  win?.destroy();
+  setImmediate(() => autoUpdater.quitAndInstall(true, true));
+});
 
 // Las fuentes se liberan al cerrar y se reactivan en el siguiente arranque
 app.on('before-quit', () => {

@@ -51,8 +51,6 @@
       "build/tray-white.png",
       "build/tray-black.png",
       "providers.js",
-      "sync.js",
-      "gdrive-credentials.json",
       "libres.json",
       "font-names.js"
     ],
