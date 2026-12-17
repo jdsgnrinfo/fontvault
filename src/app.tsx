@@ -86,7 +86,7 @@ function releaseFace(file: string) {
 }
 
 
-// "400" �  Regular, "700i" �  Bold Italic (claves de estilo de los proveedores)
+// "400" → Regular, "700i" → Bold Italic (claves de estilo de los proveedores)
 const WEIGHT_NAMES: Record<string, string> = { 100: 'Thin', 200: 'ExtraLight', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold', 900: 'Black' };
 const providerStyleName = (key: string) => {
   const italic = key.endsWith('i'), w = WEIGHT_NAMES[parseInt(key, 10)] ?? key;
@@ -152,7 +152,7 @@ function FolderTree({ node, depth, selected, onSelect, onRemove }: {
           <span className="nav-label" data-tip={node.path}>{node.name}</span>
           <span className="nav-count">{node.families.size}</span>
         </button>
-        {onRemove && <button className="nav-remove" onClick={onRemove} aria-label={'Quitar ' + node.name}>�</button>}
+        {onRemove && <button className="nav-remove" onClick={onRemove} aria-label={'Quitar ' + node.name}>×</button>}
       </div>
       {open && node.children.map((c) => (
         <FolderTree key={c.path} node={c} depth={depth + 1} selected={selected} onSelect={onSelect} />
@@ -210,7 +210,7 @@ const FamilyRow = memo(function FamilyRow({ family, isActive, busy, error, showS
   );
 });
 
-const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789Á�0Í��a�áéíóúñüç.,:;¡!¿?"\'()[]{}@#$%&*+-=/\\<>��£¥©®��';
+const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ÁÉÍÓÚÑáéíóúñüç.,:;¡!¿?"\'()[]{}@#$%&*+-=/\\<>€£¥©®™';
 const weightOrder = (s: string) => {
   const w = ['thin', 'hairline', 'extralight', 'ultralight', 'light', 'regular', 'book', 'medium', 'semibold', 'demibold', 'bold', 'extrabold', 'heavy', 'black'];
   const k = s.toLowerCase().replace(/[\s-]/g, '');
@@ -262,7 +262,7 @@ function GlyphGrid({ file }: { file: string }) {
     setCopied(ch);
     window.setTimeout(() => setCopied((c) => (c === ch ? null : c)), 900);
   };
-  if (!chars) return <p className="empty">Leyendo glifos⬦</p>;
+  if (!chars) return <p className="empty">Leyendo glifos…</p>;
   return (
     <div className="glyphs">
       <p className="glyph-count">{chars.length} caracteres · clic para copiar</p>
@@ -311,9 +311,9 @@ const FEATURES: Record<string, [string, string]> = {
   kern: ['AV', 'Kerning'], calt: ['ab', 'Alternativas contextuales'], salt: ['a', 'Alternativas estilísticas'],
   swsh: ['Q', 'Floreos'], smcp: ['Aa', 'Versalitas'], c2sc: ['AA', 'Mayúsculas a versalitas'], onum: ['123', 'Números de estilo antiguo'],
   lnum: ['123', 'Números de caja alta'], tnum: ['123', 'Números tabulares'], pnum: ['123', 'Números proporcionales'],
-  frac: ['½', 'Fracciones'], sups: ['x²', 'Superíndices'], subs: ['x�', 'Subíndices'], ordn: ['1º', 'Ordinales'],
+  frac: ['½', 'Fracciones'], sups: ['x²', 'Superíndices'], subs: ['x₂', 'Subíndices'], ordn: ['1º', 'Ordinales'],
   zero: ['0', 'Cero barrado'], case: ['(H)', 'Formas sensibles a mayúsculas'], mark: ['é', 'Posicionamiento de acentos'],
-  mkmk: ['�!', 'Acentos sobre acentos'], locl: ['�x', 'Formas localizadas'], ccmp: ['é', 'Composición de glifos'],
+  mkmk: ['ệ', 'Acentos sobre acentos'], locl: ['ş', 'Formas localizadas'], ccmp: ['é', 'Composición de glifos'],
 };
 
 function Details({ file }: { file: string }) {
@@ -321,7 +321,7 @@ function Details({ file }: { file: string }) {
   const [info, setInfo] = useState<any>(undefined);
   const [onFeatures, setOnFeatures] = useState<Set<string>>(new Set());
   useEffect(() => { setInfo(undefined); setOnFeatures(new Set()); window.api.fontInfo(file).then(setInfo); }, [file]);
-  if (info === undefined) return <p className="empty">Leyendo información⬦</p>;
+  if (info === undefined) return <p className="empty">Leyendo información…</p>;
   if (!info) return <p className="empty">No se pudo leer la información de este archivo (formato no compatible).</p>;
   const toggleFeat = (tag: string) => setOnFeatures((s) => { const n = new Set(s); n.has(tag) ? n.delete(tag) : n.add(tag); return n; });
   const ffs = [...onFeatures].map((t) => `"${t}" 1`).join(', ') || 'normal';
@@ -449,8 +449,8 @@ function UpdatesSection({ settings, onChange }: { settings: Settings; onChange: 
   const [u, setU] = useState<UpdateState>({ status: 'idle' });
   useEffect(() => { window.api.updates.state().then(setU); return window.api.updates.onState(setU); }, []);
   const text = {
-    idle: '', checking: 'Buscando actualizaciones⬦', latest: 'Tienes la última versión.',
-    available: `Versión ${u.version} disponible.`, downloading: `Descargando ${u.version ?? ''}⬦ ${u.percent ?? 0}%`,
+    idle: '', checking: 'Buscando actualizaciones…', latest: 'Tienes la última versión.',
+    available: `Versión ${u.version} disponible.`, downloading: `Descargando ${u.version ?? ''}… ${u.percent ?? 0}%`,
     ready: `Versión ${u.version} lista. Se instalará al salir.`, error: `No se pudo comprobar: ${u.message}`,
   }[u.status];
   return (
@@ -507,7 +507,7 @@ function SettingsPage({ settings, onChange, folders, onAddFolder, onRemoveFolder
                 <Button variant="secondary" size="sm" className="icon-only" onClick={() => onRemoveFolder(f)} aria-label={"Quitar " + f} data-tip="Quitar carpeta"><Delete16Filled /></Button>
               </div>
             ))}
-            <div><Button variant="secondary" size="sm" onClick={onAddFolder}>Añadir carpeta⬦</Button></div>
+            <div><Button variant="secondary" size="sm" onClick={onAddFolder}>Añadir carpeta…</Button></div>
           </div>
         </section>
 
@@ -911,7 +911,7 @@ function App() {
           else (e.target as HTMLElement).blur();
         }}>
           <SearchField label={mode === 'icons' ? 'Buscar iconos' : 'Buscar fuentes'}
-            placeholder={mode === 'icons' ? 'Buscar iconos⬦ (Ctrl+K)' : 'Buscar fuentes⬦ (Ctrl+K)'}
+            placeholder={mode === 'icons' ? 'Buscar iconos… (Ctrl+K)' : 'Buscar fuentes… (Ctrl+K)'}
             value={searchValue} onValueChange={onSearchChange} />
         </div>
 
@@ -1007,19 +1007,19 @@ function App() {
               </div>
               <div className="setting-select">
                 <Select label="Orden" value={gSort} onValueChange={(v) => setGSort(v as 'popular' | 'az')}
-                  options={[...(PROVIDERS.find((p) => p.id === filter.id)?.popularity ? [{ value: 'popular', label: 'Más populares' }] : []), { value: 'az', label: 'A�Z' }]} />
+                  options={[...(PROVIDERS.find((p) => p.id === filter.id)?.popularity ? [{ value: 'popular', label: 'Más populares' }] : []), { value: 'az', label: 'A–Z' }]} />
               </div>
               <span className="muted-count">{visible.length.toLocaleString('es')} familias</span>
             </div>
           )}
           {filter.kind === 'provider' ? (
-            !catalogs[filter.id] ? <p className="empty">Cargando {providerName(filter.id)}⬦</p>
+            !catalogs[filter.id] ? <p className="empty">Cargando {providerName(filter.id)}…</p>
             : catalogs[filter.id]!.length === 0 ? <p className="empty">No se pudo cargar {providerName(filter.id)}. Revisa tu conexión a internet.</p>
             : <div className={fontLayout === 'grid' ? 'font-grid' : undefined}>{visible.slice(0, limit).map((fam) => (
               <FamilyRow key={famKey(fam)} family={fam} isActive={isActive(fam)} busy={downloading.has(famKey(fam))} error={failedDownloads.has(famKey(fam))} grid={fontLayout === 'grid'} text={text}
                 onToggle={onToggleRow} onOpen={onOpenRow} />
             ))}</div>
-          ) : loading ? <p className="empty">Cargando biblioteca⬦</p>
+          ) : loading ? <p className="empty">Cargando biblioteca…</p>
             : folders.length === 0 && filter.kind === 'folder' ? (
               <div className="empty">
                 <p>Añade una carpeta con fuentes para empezar.</p>
