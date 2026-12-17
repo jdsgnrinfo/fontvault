@@ -6,7 +6,7 @@ import { Select } from '@/components/arc/select/select';
 import { Input } from '@/components/arc/input/input';
 import { ColorButton } from './color';
 import { translateQueries, needsOnline, cleanTranslation } from './es-en';
-import { Code16Regular, Copy16Regular, ArrowDownload16Regular, CompassNorthwest16Regular, Library16Regular, Heart16Regular } from '@fluentui/react-icons';
+import { Code16Filled, Copy16Filled, ArrowDownload16Filled, CompassNorthwest16Filled, Library16Filled, Heart16Filled } from '@fluentui/react-icons';
 import { Progress } from '@/components/arc/progress/progress';
 import { ContextMenu, type ContextMenuItem } from '@/components/arc/context-menu/context-menu';
 import { IconBack, IconHeart, NavItem, VirtualGrid, playFavoriteSound, playTick } from './shared';
@@ -146,13 +146,13 @@ export function IconsSidebar({ state }: { state: IconsState }) {
           onValueChange={(q) => { setQuery(q); setView({ kind: 'explore' }); }} />
       </div>
       <nav>
-        <NavItem label="Explorar colecciones" icon={<CompassNorthwest16Regular />} selected={view.kind === 'explore'} onClick={() => { setQuery(''); setView({ kind: 'explore' }); }} />
-        <NavItem label="Favoritos" icon={<Heart16Regular />} count={favorites.length}
+        <NavItem label="Explorar colecciones" icon={<CompassNorthwest16Filled />} selected={view.kind === 'explore'} onClick={() => { setQuery(''); setView({ kind: 'explore' }); }} />
+        <NavItem label="Favoritos" icon={<Heart16Filled />} count={favorites.length}
           selected={view.kind === 'favorites'} onClick={() => { setQuery(''); setView({ kind: 'favorites' }); }} />
         <h2>Mis bibliotecas</h2>
         {libraries.length === 0 && <p className="nav-empty">Descarga una colección para tenerla sin conexión</p>}
         {[...libraries].sort((a, b) => (a.info?.name ?? a.prefix).localeCompare(b.info?.name ?? b.prefix, 'es')).map((l) => (
-          <NavItem key={l.prefix} label={l.info?.name ?? l.prefix} count={l.count} icon={<Library16Regular />}
+          <NavItem key={l.prefix} label={l.info?.name ?? l.prefix} count={l.count} icon={<Library16Filled />}
             selected={view.kind === 'collection' && view.prefix === l.prefix}
             onClick={() => setView({ kind: 'collection', prefix: l.prefix })} onRemove={() => remove(l.prefix)} />
         ))}
@@ -192,9 +192,9 @@ function useIconMenu(target: Selected | null, local: IconSet | null, color: stri
   const set = (local?.prefix === target.prefix ? local : null) ?? store.get(target.prefix) ?? null;
   const copy = (text: string) => text && navigator.clipboard.writeText(text);
   return [
-    { id: 'svg', label: 'Copiar SVG', icon: <Code16Regular />, disabled: !set, onSelect: () => copy(set ? buildSvg(set, target.name, color) : '') },
-    { id: 'name', label: 'Copiar nombre', icon: <Copy16Regular />, onSelect: () => copy(full) },
-    { id: 'save', label: 'Guardar como .svg…', icon: <ArrowDownload16Regular />, disabled: !set, onSelect: () => set && api().saveSvg(target.name, buildSvg(set, target.name, fileColor(color))) },
+    { id: 'svg', label: 'Copiar SVG', icon: <Code16Filled />, disabled: !set, onSelect: () => copy(set ? buildSvg(set, target.name, color) : '') },
+    { id: 'name', label: 'Copiar nombre', icon: <Copy16Filled />, onSelect: () => copy(full) },
+    { id: 'save', label: 'Guardar como .svg…', icon: <ArrowDownload16Filled />, disabled: !set, onSelect: () => set && api().saveSvg(target.name, buildSvg(set, target.name, fileColor(color))) },
     // En la búsqueda general, permite ir a la biblioteca de la que viene el icono
     ...(openLibrary ? [{ id: 'library', label: 'Biblioteca completa', icon: <Library16Regular />, onSelect: () => openLibrary(target.prefix) }] : []),
   ];

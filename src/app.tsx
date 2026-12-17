@@ -9,8 +9,8 @@ import { Button } from '@/components/arc/button/button';
 import { Select } from '@/components/arc/select/select';
 import { Input } from '@/components/arc/input/input';
 import { Switch } from '@/components/arc/switch/switch';
-import { TextFont16Regular, Heart16Regular, CheckmarkCircle16Regular, Circle16Regular, Folder16Regular, FolderOpen16Regular,
-  Shapes16Regular, WeatherMoon16Regular, Eye16Regular, TextQuote16Regular, Settings16Regular, ChevronDown12Regular, ChevronRight12Regular, ChevronUp16Regular, Checkmark16Regular, Globe16Regular, Delete16Regular, ArrowSync16Regular, DrinkCoffee16Regular, Code16Regular } from '@fluentui/react-icons';
+import { TextFont16Filled, Heart16Filled, CheckmarkCircle16Filled, Circle16Filled, Folder16Filled, FolderOpen16Filled,
+  Shapes16Filled, WeatherMoon16Filled, Eye16Filled, TextQuote16Filled, Settings16Filled, ChevronDown12Filled, ChevronRight12Filled, ChevronUp16Filled, Checkmark16Filled, Globe16Filled, Delete16Filled, ArrowSync16Filled, DrinkCoffee16Filled, Code16Filled } from '@fluentui/react-icons';
 import { IconBack, IconReset, IconHeart, IconGear, LoadMore, NavItem, GlobalTooltip, ResizeHandles, playFavoriteSound, useScrollTicks, playTick } from './shared';
 import { IconsSidebar, IconsMain, useIcons } from './icons';
 
@@ -128,9 +128,9 @@ function FolderTree({ node, depth, selected, onSelect, onRemove }: {
     <>
       <div className={'nav-item' + (selected === node.path ? ' selected' : '')} style={{ paddingLeft: depth * 14 }}>
         <button className="nav-caret" onClick={() => setOpen(toggleFolder(node.path))} aria-label={open ? 'Contraer' : 'Expandir'}
-          aria-expanded={open} style={{ visibility: hasChildren ? 'visible' : 'hidden' }}>{open ? <ChevronDown12Regular /> : <ChevronRight12Regular />}</button>
+          aria-expanded={open} style={{ visibility: hasChildren ? 'visible' : 'hidden' }}>{open ? <ChevronDown12Filled /> : <ChevronRight12Filled />}</button>
         <button className="nav-main" onClick={() => onSelect(node.path)}>
-          <span className="nav-icon" aria-hidden="true">{open && hasChildren ? <FolderOpen16Regular /> : <Folder16Regular />}</span>
+          <span className="nav-icon" aria-hidden="true">{open && hasChildren ? <FolderOpen16Filled /> : <Folder16Filled />}</span>
           <span className="nav-label" data-tip={node.path}>{node.name}</span>
           <span className="nav-count">{node.families.size}</span>
         </button>
@@ -386,7 +386,7 @@ function UpdatesSection({ settings, onChange }: { settings: Settings; onChange: 
   }[u.status];
   return (
     <section>
-      <h2><ArrowSync16Regular />Actualizaciones</h2>
+      <h2><ArrowSync16Filled />Actualizaciones</h2>
       <SettingRow title="Actualizaciones automáticas" hint="Descarga las nuevas versiones en segundo plano y las instala al salir de FontVault.">
         <Switch checked={settings.autoUpdate} onCheckedChange={(v) => onChange({ autoUpdate: v })} aria-label="Actualizaciones automáticas" />
       </SettingRow>
@@ -426,20 +426,20 @@ function SettingsPage({ settings, onChange, folders, onAddFolder, onRemoveFolder
         </div>
 
         <section>
-          <h2><Folder16Regular />Carpetas de fuentes</h2>
+          <h2><Folder16Filled />Carpetas de fuentes</h2>
           <p className="hint">FontVault lee las fuentes directamente de estas carpetas y sus subcarpetas. Los archivos no se copian ni se mueven.</p>
           {folders.length === 0 && <p className="hint">Todavía no has añadido ninguna carpeta.</p>}
           {folders.map((f) => (
             <div className="folder-line" key={f}>
               <span data-tip={f}>{f}</span>
-              <Button variant="secondary" size="sm" className="icon-only" onClick={() => onRemoveFolder(f)} aria-label={"Quitar " + f} data-tip="Quitar carpeta"><Delete16Regular /></Button>
+              <Button variant="secondary" size="sm" className="icon-only" onClick={() => onRemoveFolder(f)} aria-label={"Quitar " + f} data-tip="Quitar carpeta"><Delete16Filled /></Button>
             </div>
           ))}
           <div><Button variant="secondary" size="sm" onClick={onAddFolder}>Añadir carpeta…</Button></div>
         </section>
 
         <section>
-          <h2><WeatherMoon16Regular />Apariencia</h2>
+          <h2><WeatherMoon16Filled />Apariencia</h2>
           <SettingRow title="Tema" hint="El modo oscuro también oscurece el panel de vista previa.">
             <span className="seg"><SegmentedControl label="Tema" value={settings.theme} onValueChange={(v) => onChange({ theme: v as 'light' | 'dark' })}
               options={[{ value: 'light', label: 'Claro' }, { value: 'dark', label: 'Oscuro' }]} /></span>
@@ -447,7 +447,7 @@ function SettingsPage({ settings, onChange, folders, onAddFolder, onRemoveFolder
         </section>
 
         <section>
-          <h2><Eye16Regular />Visualización</h2>
+          <h2><Eye16Filled />Visualización</h2>
           <SettingRow title="Velocidad de scroll de la lista">
             <div className="setting-select">
               <Select label="Velocidad de scroll de la lista" value={settings.scrollSpeed}
@@ -472,7 +472,7 @@ function SettingsPage({ settings, onChange, folders, onAddFolder, onRemoveFolder
         </section>
 
         <section>
-          <h2><TextQuote16Regular />Textos de ejemplo</h2>
+          <h2><TextQuote16Filled />Textos de ejemplo</h2>
           <p className="hint">El primero de la lista se usa como texto de vista previa predeterminado.</p>
           {settings.samples.map((s, i) => (
             <div className="sample-line" key={i}>
@@ -486,7 +486,7 @@ function SettingsPage({ settings, onChange, folders, onAddFolder, onRemoveFolder
         </section>
 
         <section>
-          <h2><Settings16Regular />Comportamiento</h2>
+          <h2><Settings16Filled />Comportamiento</h2>
           <SettingRow title="Ocultar en la bandeja al cerrar" hint="Al cerrar la ventana, FontVault sigue funcionando en la bandeja del sistema y tus fuentes siguen activas. Para salir, usa el menú del icono.">
             <Switch checked={settings.hideToTray} onCheckedChange={(v) => onChange({ hideToTray: v })} aria-label="Ocultar en la bandeja al cerrar" />
           </SettingRow>
@@ -502,8 +502,8 @@ function SettingsPage({ settings, onChange, folders, onAddFolder, onRemoveFolder
 
         <div className="settings-about">
           <span>FontVault {settings.version} · Por un diseñador para diseñadores ❤️</span>
-          <a href="https://paypal.me/jotica96" target="_blank" rel="noreferrer"><DrinkCoffee16Regular />Invítame un café</a>
-          <a href="https://github.com/jdsgnrinfo/fontvault" target="_blank" rel="noreferrer"><Code16Regular />Repositorio</a>
+          <a href="https://paypal.me/jotica96" target="_blank" rel="noreferrer"><DrinkCoffee16Filled />Invítame un café</a>
+          <a href="https://github.com/jdsgnrinfo/fontvault" target="_blank" rel="noreferrer"><Code16Filled />Repositorio</a>
         </div>
       </div>
     </div>
@@ -526,7 +526,7 @@ function SamplePicker({ samples, current, onPick }: { samples: string[]; current
   return (
     <div className="sample-picker" ref={ref}>
       <button className={'sample-toggle' + (open ? ' open' : '')} onClick={() => setOpen((o) => !o)}
-        aria-label="Textos predefinidos" aria-expanded={open}><ChevronUp16Regular /></button>
+        aria-label="Textos predefinidos" aria-expanded={open}><ChevronUp16Filled /></button>
       {open && (
         <div className="sample-menu" role="listbox" aria-label="Textos predefinidos" onKeyDown={(e) => {
           if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
@@ -539,7 +539,7 @@ function SamplePicker({ samples, current, onPick }: { samples: string[]; current
             <div key={i} role="option" aria-selected={t === current} tabIndex={0}
               className={'sample-option' + (t === current ? ' on' : '')}
               onClick={() => { onPick(t); setOpen(false); }} onKeyDown={(e) => e.key === 'Enter' && (onPick(t), setOpen(false))}>
-              <span>{t}</span>{t === current && <Checkmark16Regular />}
+              <span>{t}</span>{t === current && <Checkmark16Filled />}
             </div>
           ))}
         </div>
@@ -760,22 +760,22 @@ function App() {
       <aside className="sidebar">
         <div className="mode-switch seg">
           <SegmentedControl label="Biblioteca" value={mode} onValueChange={(m) => { setMode(m as 'fonts' | 'icons'); setSettingsOpen(false); }}
-            options={[{ value: 'fonts', label: 'Fuentes', accessory: <TextFont16Regular className="seg-ico" /> },
-              { value: 'icons', label: 'Iconos', accessory: <Shapes16Regular className="seg-ico" /> }]} />
+            options={[{ value: 'fonts', label: 'Fuentes', accessory: <TextFont16Filled className="seg-ico" /> },
+              { value: 'icons', label: 'Iconos', accessory: <Shapes16Filled className="seg-ico" /> }]} />
         </div>
         {mode === 'icons' ? <IconsSidebar state={icons} /> : (<>
         <div className="sidebar-search">
           <SearchField label="Buscar fuentes" placeholder="Buscar fuentes…" value={query} onValueChange={setQuery} />
         </div>
         <nav>
-          <NavItem label="Todas" icon={<TextFont16Regular />} count={merged.length} selected={sel('all')} onClick={() => setFilter({ kind: 'all' })} />
-          <NavItem label="Favoritas" icon={<Heart16Regular />} count={favorites.length} selected={sel('favorites')} onClick={() => setFilter({ kind: 'favorites' })} />
-          <NavItem label="Activas" icon={<CheckmarkCircle16Regular />} tone="green" count={activeCount} selected={sel('active')} onClick={() => setFilter({ kind: 'active' })} />
-          <NavItem label="Inactivas" icon={<Circle16Regular />} count={merged.length - activeCount} selected={sel('inactive')} onClick={() => setFilter({ kind: 'inactive' })} />
+          <NavItem label="Todas" icon={<TextFont16Filled />} count={merged.length} selected={sel('all')} onClick={() => setFilter({ kind: 'all' })} />
+          <NavItem label="Favoritas" icon={<Heart16Filled />} count={favorites.length} selected={sel('favorites')} onClick={() => setFilter({ kind: 'favorites' })} />
+          <NavItem label="Activas" icon={<CheckmarkCircle16Filled />} tone="green" count={activeCount} selected={sel('active')} onClick={() => setFilter({ kind: 'active' })} />
+          <NavItem label="Inactivas" icon={<Circle16Filled />} count={merged.length - activeCount} selected={sel('inactive')} onClick={() => setFilter({ kind: 'inactive' })} />
 
           <h2>Proveedores</h2>
           {PROVIDERS.map((p) => (
-            <NavItem key={p.id} label={p.name} icon={<Globe16Regular />} count={catalogs[p.id]?.length}
+            <NavItem key={p.id} label={p.name} icon={<Globe16Filled />} count={catalogs[p.id]?.length}
               selected={filter.kind === 'provider' && filter.id === p.id} onClick={() => { setFilter({ kind: 'provider', id: p.id }); if (!p.popularity) setGSort('az'); }} />
           ))}
 

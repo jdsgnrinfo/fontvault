@@ -15,6 +15,8 @@ const notify = () => PostMessageW(HWND_BROADCAST, WM_FONTCHANGE, 0, 0);
 
 exports.activate = (file) => { const ok = AddFontResourceW(file) > 0; if (ok) notify(); return ok; };
 exports.deactivate = (file) => { const ok = RemoveFontResourceW(file) !== 0; if (ok) notify(); return ok; };
+// Al salir desactiva todas las fuentes con un único WM_FONTCHANGE en vez de uno por archivo
+exports.deactivateAll = (files) => { let any = false; for (const f of files) if (RemoveFontResourceW(f) !== 0) any = true; if (any) notify(); };
 
 // Ventana sin marco grueso: Windows no dibuja el borde de 1px (#202020 en modo oscuro), pero tampoco
 // redondea las esquinas por su cuenta. Se lo pedimos con DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2

@@ -383,5 +383,12 @@ ipcMain.on('update:download', () => autoUpdater.downloadUpdate().catch(() => {})
 ipcMain.on('update:install', () => { quitting = true; autoUpdater.quitAndInstall(true, true); });
 
 // Las fuentes se liberan al cerrar y se reactivan en el siguiente arranque
-app.on('before-quit', () => { quitting = true; for (const f of active) gdi.deactivate(f); });
+app.on('before-quit', () => {
+  quitting = true;
+  // Destruir la bandeja primero evita el icono fantasma en Windows al cerrar
+  tray?.destroy();
+  tray = null;
+  gdi.deactivateAll(active);
+  active.clear();
+});
 app.on('window-all-closed', () => app.quit());
