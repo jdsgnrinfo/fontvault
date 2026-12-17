@@ -1,4 +1,6 @@
 const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, shell, nativeTheme } = require('electron');
+// Evita pantallas en blanco en Windows con gráficas híbridas (ANGLE/D3D11)
+app.disableHardwareAcceleration();
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 const fs = require('fs/promises');

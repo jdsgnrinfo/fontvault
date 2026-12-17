@@ -57,10 +57,12 @@ body { font-family: 'Segoe UI', var(--font-body); background: var(--background);
 .row-meta { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
 .row-meta strong { color: var(--foreground); font-weight: 500; }
 .row-name { color: var(--foreground); }
-.dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--foreground); background: none; padding: 0; cursor: pointer; flex: none; }
+.dot { position: relative; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--foreground); background: none; padding: 0; cursor: pointer; flex: none; }
+/* Área clicable de 28x28px sin alterar el tamaño visual de 12px */
+.dot::after { content: ''; position: absolute; inset: -8px; }
 .dot:hover { border-color: #22c55e; }
 .dot.on { background: #22c55e; border-color: #22c55e; }
-.sample { white-space: nowrap; overflow: hidden; line-height: 1.3; padding-top: 4px; color: var(--foreground); }
+.sample { white-space: nowrap; overflow: hidden; font-size: var(--sample-size, 56px); line-height: 1.3; padding-top: 4px; color: var(--foreground); }
 .empty { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; color: var(--text-secondary); padding: 24px 0; margin: 0; }
 
 .sample-bar { padding: 10px 20px 14px; }
@@ -139,7 +141,7 @@ body { font-family: 'Segoe UI', var(--font-body); background: var(--background);
 .fav.on svg { fill: currentColor; animation: fav-pop .35s var(--ease-spring); }
 @keyframes fav-pop { 0% { transform: scale(.6); } 60% { transform: scale(1.2); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .fav, .fav.on svg { transition: none; animation: none; } }
-.glyph-grid span { display: grid; place-items: center; aspect-ratio: 1; font-size: 30px; border-radius: 4px; cursor: default; }
+.glyph-grid span { display: grid; place-items: center; aspect-ratio: 1; font-size: 30px; border-radius: 4px; cursor: default; content-visibility: auto; contain-intrinsic-size: 56px 56px; }
 .glyph-grid span:hover { background: var(--surface-muted); }
 
 /* El contador de caracteres va a la derecha, en la fila del desplegable */
@@ -149,12 +151,11 @@ body { font-family: 'Segoe UI', var(--font-body); background: var(--background);
 .tab-body > .glyphs:first-child { padding-top: 64px; }
 
 /* Lista de familias al estilo de Google Fonts */
-.family-row { padding: 28px 24px; border-bottom: 1px solid var(--border); border-radius: 0; transition: background-color .15s var(--ease-standard), border-radius .15s; }
+.family-row { padding: 28px 24px; border-bottom: 1px solid var(--border); border-radius: 0; transition: background-color .12s var(--ease-standard); content-visibility: auto; contain-intrinsic-size: auto 130px; }
 .family-row:hover { background: var(--surface-muted); border-radius: 6px; border-bottom-color: transparent; }
-.family-row:has(+ .family-row:hover) { border-bottom-color: transparent; }
 .family-row .row-meta { gap: 10px; font-size: 12px; }
 .family-row .row-name { font-weight: 600; font-size: 14px; }
-.family-row .sample { padding-top: 8px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 64px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 64px), transparent); }
+.family-row .sample { padding-top: 8px; }
 .family-row { cursor: pointer; }
 
 /* Botón de ajustes en la barra superior, junto a los controles de ventana */
@@ -202,17 +203,20 @@ body { font-family: 'Segoe UI', var(--font-body); background: var(--background);
 .muted-count { font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
 .muted-count.block { display: block; padding: 12px 0; }
 .collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.collection-card { display: grid; gap: 4px; text-align: left; padding: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--foreground); font: inherit; cursor: pointer; transition: background-color .15s, border-color .15s; }
+.collection-card { display: grid; gap: 4px; text-align: left; padding: 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--foreground); font: inherit; cursor: pointer; transition: background-color .15s, border-color .15s, transform .1s var(--ease-standard); }
 .collection-card:hover { background: var(--surface-muted); border-color: transparent; }
+.collection-card:active { transform: scale(.98); }
 .collection-card strong { font-size: 14px; font-weight: 600; }
 .collection-card span { font-size: 12px; color: var(--text-secondary); }
 .collection-card .author { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .collection-samples { display: flex; gap: 14px; padding: 4px 0 12px; }
 .collection-samples img { width: 26px; height: 26px; }
 .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--icon-size) + 36px), 1fr)); gap: 4px; }
-.icon-cell { display: grid; place-items: center; aspect-ratio: 1; border: 0; border-radius: 6px; background: none; cursor: pointer; transition: background-color .12s; }
+.icon-cell { display: grid; place-items: center; aspect-ratio: 1; border: 0; border-radius: 6px; background: none; cursor: pointer; transition: background-color .12s, transform .1s var(--ease-standard); }
 .icon-cell img { width: var(--icon-size); height: var(--icon-size); }
 .icon-cell:hover { background: var(--surface-muted); }
+.icon-cell:active { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) { .collection-card:active, .icon-cell:active { transform: none; } }
 .icon-cell.selected { background: var(--surface-muted); box-shadow: inset 0 0 0 1.5px var(--foreground); }
 .icon-panel { width: 280px; flex: none; border-left: 1px solid var(--border); padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; overflow-y: auto; }
 .icon-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -264,8 +268,8 @@ div[role="menu"] button[role="menuitem"] > span[aria-hidden="true"]:empty { disp
 .cpick-hue span { top: 50%; }
 .cpick-row { display: flex; align-items: center; gap: 8px; }
 .cpick-preview { width: 32px; height: 32px; border-radius: 2px; border: 1px solid var(--border); flex: none; }
-.cpick-row input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 2px; background: var(--surface); color: var(--foreground); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; outline: none; }
-.cpick-row input:focus { border-color: var(--foreground); }
+.cpick-row input { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 2px; background: var(--surface); color: var(--foreground); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cpick-row input:focus-visible { border-color: var(--foreground); outline: 2px solid var(--foreground); outline-offset: 1px; }
 
 /* El panel claro queda enmarcado por el fondo oscuro también a la derecha y abajo,
    con todas las esquinas redondeadas: así el borde de Windows se funde con el marco */
@@ -293,7 +297,7 @@ div[role="menu"] button[role="menuitem"] > span[aria-hidden="true"]:empty { disp
 
 /* Modo oscuro completo: el panel principal también pasa a oscuro */
 :root[data-theme="dark"] { --background: #222222; --surface: #282828; --surface-raised: #2b2b2b; --surface-muted: #303030;
-  --foreground: #e4e4e4; --text-secondary: #a6a6a6; --text-muted: #7c7c7c; --border: #333333; --border-strong: #444444;
+  --foreground: #e4e4e4; --text-secondary: #a6a6a6; --text-muted: #969696; --border: #333333; --border-strong: #444444;
   --control-track: #3a3a3a; --control-on: #e4e4e4; --control-thumb: #f0f0f0; --accent: #e4e4e4; --accent-foreground: #1a1a1a; }
 
 /* Más contraste en la opción resaltada de los desplegables y del menú contextual */
@@ -322,7 +326,7 @@ div[role="menu"] button[role="menuitem"][role="menuitem"]:focus-visible { backgr
   --chrome-fg: #dedede; --chrome-text2: #ababab; --chrome-muted: #8a8a8a; --chrome-border: #3d3d3d; --chrome-strong: #3d3d3d;
   --chrome-seg: #282828; --chrome-seg-on: #3a3a3a; }
 :root[data-theme="light"] { --chrome-bg: #e9e9e6; --chrome-surface: #fcfcfc; --chrome-hover: #dfdfdc; --chrome-selected: #d5d5d1;
-  --chrome-fg: #262626; --chrome-text2: #5e5e5e; --chrome-muted: #7a7a7a; --chrome-border: #e0e0de; --chrome-strong: #e0e0de;
+  --chrome-fg: #262626; --chrome-text2: #5e5e5e; --chrome-muted: #626262; --chrome-border: #e0e0de; --chrome-strong: #e0e0de;
   --chrome-seg: #fcfcfc; --chrome-seg-on: #f7f7f5; }
 .topbar, .sidebar { --background: var(--chrome-bg); --surface: var(--chrome-surface); --surface-muted: var(--chrome-hover); --surface-raised: var(--chrome-surface);
   --foreground: var(--chrome-fg); --text-secondary: var(--chrome-text2); --text-muted: var(--chrome-muted); --border: var(--chrome-border);
@@ -430,9 +434,7 @@ input, textarea, [contenteditable="true"] { user-select: text; -webkit-user-sele
 .nav-item { min-height: 36px; }
 .nav-item > .nav-main { align-self: stretch; }
 
-/* La barra lateral se desplaza sin mostrar la barra de scroll, así las opciones ocupan todo el ancho */
-.sidebar nav { scrollbar-width: none; }
-.sidebar nav::-webkit-scrollbar { display: none; width: 0; }
+.row-error { font-size: 12px; color: var(--danger); }
 .folder-line .icon-only svg { width: 18px; height: 18px; }
 
 /* Cabecera del detalle (familia o colección) fija arriba al desplazarse, como la barra de tamaño */
@@ -442,8 +444,8 @@ input, textarea, [contenteditable="true"] { user-select: text; -webkit-user-sele
 /* Botones principales en el morado de la marca, con texto blanco */
 button[class*="primary"] { --foreground: #5b3ff5; --background: #ffffff; gap: 6px; }
 /* Selección activa de los controles segmentados y botones secundarios al pulsarlos: morado con texto blanco */
-[class*="selection"] { background: #5b3ff5 !important; border-color: #5b3ff5 !important; }
-[class*="track"] { --segment-ink: #ffffff; }
-[class*="track"] > button[aria-pressed="true"] { color: var(--text-muted); }
+.seg [class*="selection"] { background: #5b3ff5 !important; border-color: #5b3ff5 !important; }
+.seg [class*="track"] { --segment-ink: #ffffff; }
+.seg [class*="track"] > button[aria-pressed="true"] { color: var(--text-muted); }
 button[class*="secondary"]:active:not(:disabled) { background: #5b3ff5 !important; border-color: #5b3ff5 !important; color: #ffffff !important; }
 :root[data-theme="dark"] .content [role="group"][class*="root"] { background: #282828; border-color: #383838; }

@@ -48,9 +48,21 @@ function clean(svg: string) {
   }
   return new XMLSerializer().serializeToString(doc.documentElement);
 }
-const iconSrc = (set: IconSet | null | undefined, name: string, color: string) =>
-  set?.icons[name] ? clean(buildSvg(set, name, color)) : '';
-const SvgIcon = ({ markup }: { markup: string }) => <span className="svg-icon" dangerouslySetInnerHTML={{ __html: markup }} />;
+const cleanCache = new Map<string, string>();
+function iconSrc(set: IconSet | null | undefined, name: string) {
+  if (!set?.icons[name]) return '';
+  const key = set.prefix + ':' + name;
+  let cached = cleanCache.get(key);
+  if (!cached) {
+    cached = clean(buildSvg(set, name, 'currentColor'));
+    cleanCache.set(key, cached);
+    if (cleanCache.size > 4000) cleanCache.delete(cleanCache.keys().next().value!);
+  }
+  return cached;
+}
+const SvgIcon = ({ markup, color }: { markup: string; color?: string }) => (
+  <span className="svg-icon" style={color ? { color } : undefined} dangerouslySetInnerHTML={{ __html: markup }} />
+);
 
 // Almacén de iconos remotos: se piden por lotes al proceso principal (nunca uno por uno,
 // porque Iconify limita el número de peticiones) y se comparten entre todas las vistas
@@ -158,15 +170,15 @@ function dragIcon(e: React.DragEvent, name: string, svg: string) {
   if (svg) api().startDrag(name, svg);
 }
 
-function IconCell({ src, label, full, selected, svg, caption }: {
-  src: string; label: string; full: string; selected: boolean; svg: () => string; caption?: [string, string];
+function IconCell({ src, color, label, full, selected, svg, caption }: {
+  src: string; color?: string; label: string; full: string; selected: boolean; svg: () => string; caption?: [string, string];
 }) {
   return (
     // Un div en lugar de <button>: Chromium no siempre inicia el arrastre desde botones
     <div tabIndex={0} data-icon={full} className={'icon-cell' + (selected ? ' selected' : '')}
       data-tip={label + ' · arrastra para usarlo, clic derecho para más opciones'} aria-label={label}
       draggable={!!src} onDragStart={(e) => dragIcon(e, label.replace(':', '-'), svg())}>
-      {src ? <SvgIcon markup={src} /> : <span className="icon-skeleton" />}
+      {src ? <SvgIcon markup={src} color={color} /> : <span className="icon-skeleton" />}
       {caption && <span className="icon-caption"><b>{caption[0]}</b><i>{caption[1]}</i></span>}
     </div>
   );
@@ -247,7 +259,7 @@ function CollectionCard({ prefix, info: c, owned, onOpen }: { prefix: string; in
   return (
     <button ref={ref} className="collection-card" onClick={onOpen}>
       <div className="collection-samples">
-        {samples.map((n) => { const src = iconSrc(set, n, ink()); return src ? <SvgIcon key={n} markup={src} /> : <span key={n} className="icon-skeleton" />; })}
+        {samples.map((n) => { const src = iconSrc(set, n); return src ? <SvgIcon key={n} markup={src} /> : <span key={n} className="icon-skeleton" />; })}
       </div>
       <strong>{c.name}</strong>
       <span>{c.total?.toLocaleString('es')} iconos · {c.license?.title ?? 'Licencia desconocida'}</span>
@@ -343,7 +355,7 @@ function SearchResults({ query, color, sel, setSel, size }: { query: string; col
           const full = icons[i];
           const [prefix, name] = full.split(':');
           const set = store.get(prefix);
-          return <IconCell src={iconSrc(set, name, shown)} label={full} svg={() => (set ? buildSvg(set, name, fileColor(color)) : '')}
+          return <IconCell src={iconSrc(set, name)} color={shown} label={full} svg={() => (set ? buildSvg(set, name, fileColor(color)) : '')}
             selected={sel?.prefix === prefix && sel?.name === name} full={full} caption={[name, names[prefix]?.name ?? prefix]} />;
         }} />
     </>
@@ -435,7 +447,7 @@ function CollectionView({ prefix, state, color, sel, setSel, setLocal, size }: {
           <VirtualGrid key={filter + category} className="icon-vgrid" count={names.length} minCell={size + 36} gap={4}
             onRange={(a, b) => setRange([a, b])} render={(i) => {
               const n = names[i];
-              return <IconCell src={iconSrc(set, n, shown)} label={n} svg={() => (set ? buildSvg(set, n, fileColor(color)) : '')} selected={sel?.prefix === prefix && sel?.name === n} full={`${prefix}:${n}`} />;
+              return <IconCell src={iconSrc(set, n)} color={shown} label={n} svg={() => (set ? buildSvg(set, n, fileColor(color)) : '')} selected={sel?.prefix === prefix && sel?.name === n} full={`${prefix}:${n}`} />;
             }} />
         </>
       )}

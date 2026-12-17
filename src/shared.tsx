@@ -64,12 +64,26 @@ export function GlobalTooltip() {
       const warm = performance.now() - lastClose < TIP_WARM;
       timer = window.setTimeout(() => current === el && show(el), warm ? 0 : TIP_DELAY);
     };
+    const onFocusIn = (e: FocusEvent) => {
+      const el = (e.target as HTMLElement).closest?.('[data-tip]') as HTMLElement | null;
+      if (!el || !el.dataset.tip || el === current) return;
+      hide();
+      current = el;
+      show(el);
+    };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') hide(); };
     document.addEventListener('pointerover', over);
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', hide);
+    document.addEventListener('keydown', onKeyDown);
     document.addEventListener('pointerdown', hide, true);
     document.addEventListener('wheel', hide, { passive: true, capture: true });
     window.addEventListener('blur', hide);
     return () => {
       document.removeEventListener('pointerover', over);
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', hide);
+      document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', hide, true);
       document.removeEventListener('wheel', hide, true);
       window.removeEventListener('blur', hide);
@@ -135,15 +149,18 @@ export function VirtualGrid({ count, minCell, gap, cellHeight, className, render
   useEffect(() => {
     const el = ref.current!;
     const scroller = el.closest('.list') as HTMLElement;
+    let raf = 0;
     const update = () => {
+      raf = 0;
       const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
       setBox({ width: el.clientWidth, top: -top, viewH: scroller.clientHeight });
     };
+    const schedule = () => { if (!raf) raf = requestAnimationFrame(update); };
     update();
-    const ro = new ResizeObserver(update);
+    const ro = new ResizeObserver(schedule);
     ro.observe(el); ro.observe(scroller);
-    scroller.addEventListener('scroll', update, { passive: true });
-    return () => { ro.disconnect(); scroller.removeEventListener('scroll', update); };
+    scroller.addEventListener('scroll', schedule, { passive: true });
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); scroller.removeEventListener('scroll', schedule); };
   }, []);
 
   const cols = Math.max(1, Math.floor((box.width + gap) / (minCell + gap)));

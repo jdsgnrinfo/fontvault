@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@/components/arc/foundation.css';
 import './app.css';
@@ -143,8 +143,14 @@ function FolderTree({ node, depth, selected, onSelect, onRemove }: {
   );
 }
 
-function FamilyRow({ family, isActive, busy, showSource, text, size, onToggle, onOpen }: {
-  family: Family; isActive: boolean; busy?: boolean; showSource?: boolean; text: string; size: number; onToggle: () => void; onOpen: () => void;
+// Un único IntersectionObserver compartido para todas las filas de fuentes
+const rowCallbacks = new WeakMap<Element, (visible: boolean) => void>();
+const rowObserver = new IntersectionObserver((entries) => {
+  for (const e of entries) rowCallbacks.get(e.target)?.(e.isIntersecting);
+}, { rootMargin: '600px' });
+
+const FamilyRow = memo(function FamilyRow({ family, isActive, busy, error, showSource, text, onToggle, onOpen }: {
+  family: Family; isActive: boolean; busy?: boolean; error?: boolean; showSource?: boolean; text: string; onToggle: (fam: Family) => void; onOpen: (fam: Family) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [face, setFace] = useState<string | null>(null);
@@ -152,33 +158,35 @@ function FamilyRow({ family, isActive, busy, showSource, text, size, onToggle, o
 
   // La fuente se carga al acercarse a la pantalla y se suelta al alejarse, para no acumular memoria
   useEffect(() => {
+    const el = ref.current!;
     let held = false;
-    const io = new IntersectionObserver(([e]) => {
-      if (e.isIntersecting && !held) { held = true; loadFace(preview.file).then((n) => held && setFace(n)); }
-      else if (!e.isIntersecting && held) { held = false; setFace(null); releaseFace(preview.file); }
-    }, { rootMargin: '600px' });
-    io.observe(ref.current!);
-    return () => { io.disconnect(); if (held) releaseFace(preview.file); };
+    rowCallbacks.set(el, (visible) => {
+      if (visible && !held) { held = true; loadFace(preview.file).then((n) => held && setFace(n)); }
+      else if (!visible && held) { held = false; setFace(null); releaseFace(preview.file); }
+    });
+    rowObserver.observe(el);
+    return () => { rowObserver.unobserve(el); rowCallbacks.delete(el); if (held) releaseFace(preview.file); };
   }, [preview.file]);
 
   return (
-    <div className="row family-row" ref={ref} role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onOpen()}>
+    <div className="row family-row" ref={ref} onClick={() => onOpen(family)}>
       <div className="row-meta">
-        <button className={'dot' + (isActive ? ' on' : '') + (busy ? ' busy' : '')} disabled={busy} onClick={(e) => { e.stopPropagation(); onToggle(); }}
+        <button type="button" className={'dot' + (isActive ? ' on' : '') + (busy ? ' busy' : '')} disabled={busy} onClick={(e) => { e.stopPropagation(); onToggle(family); }}
           aria-label={(isActive ? 'Desactivar ' : 'Activar ') + family.name} aria-pressed={isActive} />
-        <span className="row-name">{family.name}</span>
+        <button type="button" className="row-name" onClick={(e) => { e.stopPropagation(); onOpen(family); }}>{family.name}</button>
         {/* En las vistas que mezclan orígenes, una etiqueta indica si la fuente es local o de un proveedor */}
         {showSource && [family, ...(family.alts ?? [])].map((f) => f.provider
           ? <span key={f.provider} className="source-tag provider">{providerName(f.provider)}</span>
           : <span key="local" className="source-tag local">Local</span>)}
         <span>{family.files.length} {family.files.length === 1 ? "variable" : "variables"}</span>
+        {error && <span className="row-error" role="alert">No se pudo descargar</span>}
       </div>
-      <div className="sample" style={{ fontFamily: face ? `"${face}"` : 'inherit', fontSize: size, opacity: face ? 1 : 0.25 }}>
+      <div className="sample" style={{ fontFamily: face ? `"${face}"` : 'inherit', opacity: face ? 1 : 0.25 }}>
         {text || DEFAULT_TEXT}
       </div>
     </div>
   );
-}
+});
 
 const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789ÁÉÍÓÚÑáéíóúñüç.,:;¡!¿?"\'()[]{}@#$%&*+-=/\\<>€£¥©®™';
 const weightOrder = (s: string) => {
@@ -520,7 +528,13 @@ function SamplePicker({ samples, current, onPick }: { samples: string[]; current
       <button className={'sample-toggle' + (open ? ' open' : '')} onClick={() => setOpen((o) => !o)}
         aria-label="Textos predefinidos" aria-expanded={open}><ChevronUp16Regular /></button>
       {open && (
-        <div className="sample-menu" role="listbox" aria-label="Textos predefinidos">
+        <div className="sample-menu" role="listbox" aria-label="Textos predefinidos" onKeyDown={(e) => {
+          if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+          e.preventDefault();
+          const opts = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="option"]')];
+          const i = opts.indexOf(document.activeElement as HTMLElement);
+          opts[(i + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length]?.focus();
+        }}>
           {list.map((t, i) => (
             <div key={i} role="option" aria-selected={t === current} tabIndex={0}
               className={'sample-option' + (t === current ? ' on' : '')}
@@ -574,6 +588,7 @@ function App() {
   const [catalogs, setCatalogs] = useState<Partial<Record<ProviderId, CatalogEntry[]>>>({});
   const [providerFiles, setProviderFiles] = useState<Partial<Record<ProviderId, Record<string, string[]>>>>({});
   const [downloading, setDownloading] = useState<Set<string>>(new Set());
+  const [failedDownloads, setFailedDownloads] = useState<Set<string>>(new Set());
   const [gCategory, setGCategory] = useState('all');
   const [gSort, setGSort] = useState<'popular' | 'az'>('popular');
   const [mode, setMode] = useState<'fonts' | 'icons'>('fonts');
@@ -651,12 +666,13 @@ function App() {
     }
     return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [families, providerFamilies]);
-  const activeCount = merged.filter(isActive).length;
+  const activeCount = useMemo(() => merged.filter(isActive).length, [merged, active, providerFiles]);
   // Clave única de una familia: el mismo nombre puede existir en local y en varios proveedores
   const famKey = (fam: Family) => (fam.provider ?? 'local') + ':' + fam.name;
+  const deferredQuery = useDeferredValue(query);
 
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = deferredQuery.trim().toLowerCase();
     if (filter.kind === 'provider') {
       const id = filter.id;
       const list = providerFamilies.filter((g) => g.provider === id && (gCategory === 'all' || g.category === gCategory) && (!q || g.name.toLowerCase().includes(q)));
@@ -674,9 +690,9 @@ function App() {
         default: return true;
       }
     });
-  }, [families, merged, providerFamilies, query, filter, favorites, active, providerFiles, gCategory, gSort]);
+  }, [families, merged, providerFamilies, deferredQuery, filter, favorites, active, providerFiles, gCategory, gSort]);
 
-  useEffect(() => { setLimit(PAGE); setOpened(null); }, [query, filter]);
+  useEffect(() => { setLimit(PAGE); setOpened(null); }, [deferredQuery, filter]);
 
   async function addFolder() {
     const r = await window.api.addFolder();
@@ -699,16 +715,24 @@ function App() {
       // La primera activación descarga los archivos; mientras tanto el punto muestra que está trabajando
       const key = famKey(fam);
       setDownloading((d) => new Set(d).add(key));
+      setFailedDownloads((f) => { const n = new Set(f); n.delete(key); return n; });
       try {
         const r = await window.api.providers.setActive(fam.provider, fam.name, !isActive(fam));
         setActive(new Set(r.active)); setProviderFiles(r.providerFiles);
-      } catch {} finally {
+      } catch {
+        setFailedDownloads((f) => new Set(f).add(key));
+      } finally {
         setDownloading((d) => { const n = new Set(d); n.delete(key); return n; });
       }
       return;
     }
     setActive(new Set(await window.api.setActive(fam.files.map((f) => f.file), !isActive(fam))));
   }
+
+  const toggleRef = useRef(toggle);
+  toggleRef.current = toggle;
+  const onToggleRow = useCallback((fam: Family) => { toggleRef.current(fam); }, []);
+  const onOpenRow = useCallback((fam: Family) => { setOpened(famKey(fam)); }, []);
 
   async function toggleFavorite(name: string) {
     playFavoriteSound(!favorites.includes(name));
@@ -791,7 +815,7 @@ function App() {
         )}
 
         {/* La lista se oculta en lugar de desmontarse para conservar el scroll */}
-        <div className="list" hidden={!!openedFamily || settingsOpen}>
+        <div className="list" hidden={!!openedFamily || settingsOpen} style={{ '--sample-size': `${size}px` } as React.CSSProperties}>
           {filter.kind === 'provider' && (
             <div className="collections-head provider-head">
               <div className="setting-select wide">
@@ -809,8 +833,8 @@ function App() {
             !catalogs[filter.id] ? <p className="empty">Cargando {providerName(filter.id)}…</p>
             : catalogs[filter.id]!.length === 0 ? <p className="empty">No se pudo cargar {providerName(filter.id)}. Revisa tu conexión a internet.</p>
             : visible.slice(0, limit).map((fam) => (
-              <FamilyRow key={famKey(fam)} family={fam} isActive={isActive(fam)} busy={downloading.has(famKey(fam))} text={text} size={size}
-                onToggle={() => toggle(fam)} onOpen={() => setOpened(famKey(fam))} />
+              <FamilyRow key={famKey(fam)} family={fam} isActive={isActive(fam)} busy={downloading.has(famKey(fam))} error={failedDownloads.has(famKey(fam))} text={text}
+                onToggle={onToggleRow} onOpen={onOpenRow} />
             ))
           ) : loading ? <p className="empty">Cargando biblioteca…</p>
             : folders.length === 0 && filter.kind === 'folder' ? (
@@ -820,7 +844,7 @@ function App() {
               </div>
             ) : visible.length === 0 ? <p className="empty">Ninguna fuente coincide.</p>
             : visible.slice(0, limit).map((fam) => (
-              <FamilyRow key={famKey(fam)} family={fam} isActive={isActive(fam)} busy={downloading.has(famKey(fam))} showSource={filter.kind !== 'folder'} text={text} size={size} onToggle={() => toggle(fam)} onOpen={() => setOpened(famKey(fam))} />
+              <FamilyRow key={famKey(fam)} family={fam} isActive={isActive(fam)} busy={downloading.has(famKey(fam))} error={failedDownloads.has(famKey(fam))} showSource={filter.kind !== 'folder'} text={text} onToggle={onToggleRow} onOpen={onOpenRow} />
             ))}
           {visible.length > limit && (
             <LoadMore onVisible={() => setLimit((l) => l + PAGE)} />
