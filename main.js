@@ -52,9 +52,21 @@ let syncTimer = null;
 function buildSyncPayload() {
   const { autoStart, ...portableSettings } = store.settings;
   const providerActive = {};
+  const providerFileSet = new Set();
   for (const [pid, fams] of Object.entries(store.providerFiles ?? {})) {
-    const names = Object.entries(fams).filter(([, files]) => files.some((f) => active.has(f))).map(([name]) => name);
+    const names = [];
+    for (const [name, files] of Object.entries(fams)) {
+      files.forEach((f) => providerFileSet.add(f));
+      if (files.some((f) => active.has(f))) names.push(name);
+    }
     if (names.length) providerActive[pid] = names;
+  }
+  // Para fuentes locales sincronizamos el nombre de familia (las rutas de disco cambian entre PCs)
+  const localActiveFamilies = new Set();
+  if (scanCache) {
+    for (const f of active) {
+      if (!providerFileSet.has(f) && scanCache[f]?.family) localActiveFamilies.add(scanCache[f].family);
+    }
   }
   return {
     updatedAt: store.updatedAt || new Date().toISOString(),
@@ -62,6 +74,7 @@ function buildSyncPayload() {
     iconFavorites: store.iconFavorites ?? [],
     settings: portableSettings,
     providerActive,
+    localActiveFamilies: [...localActiveFamilies],
   };
 }
 async function applySyncPayload(remote) {
@@ -72,9 +85,36 @@ async function applySyncPayload(remote) {
     const { autoStart, ...portable } = remote.settings;
     store.settings = { ...store.settings, ...portable };
   }
+  // Descarga y activa las familias de proveedores activas en el otro equipo
+  if (remote.providerActive && typeof remote.providerActive === 'object') {
+    for (const [pid, names] of Object.entries(remote.providerActive)) {
+      if (!Array.isArray(names)) continue;
+      for (const family of names) {
+        try {
+          const files = await providers.download(pid, family);
+          store.providerFiles = { ...store.providerFiles, [pid]: { ...store.providerFiles?.[pid], [family]: files } };
+          for (const file of files) if (gdi.activate(file)) active.add(file);
+        } catch {}
+      }
+    }
+  }
+  // Activa fuentes locales que coincidan por nombre de familia en este equipo
+  if (Array.isArray(remote.localActiveFamilies) && remote.localActiveFamilies.length) {
+    const want = new Set(remote.localActiveFamilies);
+    const cache = await loadScanCache();
+    for (const [file, meta] of Object.entries(cache)) {
+      if (want.has(meta.family) && gdi.activate(file)) active.add(file);
+    }
+  }
   store.updatedAt = remote.updatedAt || new Date().toISOString();
   await writeAtomic(STORE, JSON.stringify({ ...store, active: [...active] }, null, 2));
-  win?.webContents.send('sync:applied', { favorites: store.favorites, iconFavorites: store.iconFavorites, settings: store.settings });
+  win?.webContents.send('sync:applied', {
+    favorites: store.favorites,
+    iconFavorites: store.iconFavorites,
+    settings: store.settings,
+    active: [...active],
+    providerFiles: store.providerFiles ?? {},
+  });
 }
 async function runSync() {
   const remote = await sync.pull();

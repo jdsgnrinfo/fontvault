@@ -802,6 +802,8 @@ function App() {
     });
     const offSync = window.api.sync.onApplied((d: any) => {
       if (Array.isArray(d.favorites)) setFavorites(d.favorites);
+      if (Array.isArray(d.active)) setActive(new Set(d.active));
+      if (d.providerFiles) setProviderFiles(d.providerFiles);
       if (d.settings) {
         setSettings((cur) => (cur ? { ...cur, ...d.settings } : d.settings));
         if (d.settings.samples?.[0]) setText(d.settings.samples[0]);
