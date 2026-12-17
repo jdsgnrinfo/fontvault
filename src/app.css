@@ -214,6 +214,15 @@ body { font-family: 'Segoe UI', var(--font-body); background: var(--background);
 .font-grid .family-row .sample { font-size: clamp(44px, var(--sample-size, 56px), 84px); line-height: 1.05; padding: 8px 0 4px; text-align: center; }
 .row-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .row-vars { white-space: nowrap; }
+/* Modo Lista editorial: cromo silencioso en reposo para que destaque 100% la tipografía */
+.list:not(.font-grid-mode) .family-row { padding: 22px 18px; }
+.list:not(.font-grid-mode) .family-row .row-meta { gap: 8px; }
+.list:not(.font-grid-mode) .family-row .row-name { font-size: 12px; font-weight: 500; color: var(--text-secondary); transition: color .12s; }
+.list:not(.font-grid-mode) .family-row:hover .row-name { color: var(--foreground); }
+.list:not(.font-grid-mode) .family-row .row-vars { margin-left: auto; font-size: 11px; color: var(--text-muted); }
+.list:not(.font-grid-mode) .family-row .row-tags { opacity: .35; filter: saturate(0); transition: opacity .15s, filter .15s; }
+.list:not(.font-grid-mode) .family-row:hover .row-tags { opacity: 1; filter: none; }
+.list:not(.font-grid-mode) .family-row .sample { padding-top: 10px; }
 .font-grid .family-row .row-meta { flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
 .font-grid .family-row .row-name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .font-grid .family-row .row-tags { flex-basis: 100%; }
