@@ -445,6 +445,56 @@ type Settings = { samples: string[]; size: number; restoreActive: boolean; autoS
   hideToTray: boolean; scrollSpeed: ScrollSpeed; groupFamilies: boolean; theme: 'light' | 'dark'; scrollSound: boolean; autoUpdate: boolean; version?: string };
 type UpdateState = { status: 'idle' | 'checking' | 'latest' | 'available' | 'downloading' | 'ready' | 'error'; version?: string; percent?: number; message?: string };
 
+type SyncStatus = { available: boolean; connected: boolean; email: string; lastSync: string | null };
+
+function SyncSection() {
+  const [st, setSt] = useState<SyncStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { window.api.sync.status().then(setSt).catch(() => {}); }, []);
+  if (!st || !st.available) return null;
+
+  const run = async (fn: () => Promise<any>, okMsg?: string) => {
+    setBusy(true); setErr(null);
+    try {
+      const res = await fn();
+      setSt(res.status ?? res);
+      if (okMsg) showToast(okMsg);
+    } catch (e: any) {
+      setErr(String(e?.message || e).replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, ''));
+    } finally { setBusy(false); }
+  };
+
+  const hint = err ? err
+    : st.connected
+      ? `${st.email || 'Cuenta conectada'}${st.lastSync ? ' · Última sincronización: ' + new Date(st.lastSync).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }) : ''}`
+      : 'Guarda tus favoritos, ajustes y textos de ejemplo en una carpeta privada de tu Google Drive.';
+
+  return (
+    <section>
+      <h2><Globe16Filled />Sincronización</h2>
+      <div className="settings-group">
+        <SettingRow title="Google Drive" hint={hint}>
+          {st.connected ? (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <Button variant="secondary" size="sm" disabled={busy} onClick={() => run(() => window.api.sync.now(), 'Sincronizado con Google Drive')}>
+                {busy ? 'Sincronizando…' : 'Sincronizar ahora'}
+              </Button>
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => run(() => window.api.sync.disconnect(), 'Cuenta desconectada')}>
+                Desconectar
+              </Button>
+            </div>
+          ) : (
+            <Button variant="primary" size="sm" disabled={busy} onClick={() => run(() => window.api.sync.connect(), 'Conectado con Google Drive')}>
+              {busy ? 'Conectando…' : 'Conectar con Google'}
+            </Button>
+          )}
+        </SettingRow>
+      </div>
+    </section>
+  );
+}
+
 function UpdatesSection({ settings, onChange }: { settings: Settings; onChange: (patch: Partial<Settings>) => void }) {
   const [u, setU] = useState<UpdateState>({ status: 'idle' });
   useEffect(() => { window.api.updates.state().then(setU); return window.api.updates.onState(setU); }, []);
@@ -578,6 +628,8 @@ function SettingsPage({ settings, onChange, folders, onAddFolder, onRemoveFolder
             </SettingRow>
           </div>
         </section>
+
+        <SyncSection />
 
         <UpdatesSection settings={settings} onChange={onChange} />
 
@@ -748,7 +800,16 @@ function App() {
     window.api.onLibraryChanged(({ folder, fonts: fresh }: { folder: string; fonts: FontFile[] }) => {
       setFonts((fs) => [...fs.filter((f) => f.folder !== folder), ...fresh]);
     });
+    const offSync = window.api.sync.onApplied((d: any) => {
+      if (Array.isArray(d.favorites)) setFavorites(d.favorites);
+      if (d.settings) {
+        setSettings((cur) => (cur ? { ...cur, ...d.settings } : d.settings));
+        if (d.settings.samples?.[0]) setText(d.settings.samples[0]);
+        if (d.settings.size) setSize(d.settings.size);
+      }
+    });
     for (const p of PROVIDERS) window.api.providers.catalog(p.id).catch(() => []).then((list: CatalogEntry[]) => setCatalogs((c) => ({ ...c, [p.id]: list })));
+    return () => { offSync(); };
   }, []);
 
   const group = settings?.groupFamilies ?? true;

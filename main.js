@@ -11,6 +11,7 @@ require('v8').setFlagsFromString('--expose-gc');
 const collectGarbage = require('vm').runInNewContext('gc');
 require('./icons');
 const providers = require('./providers');
+const sync = require('./sync');
 const APP_ICON = path.join(__dirname, 'build', 'icon.png');
 
 const FONT_EXT = new Set(['.ttf', '.otf', '.ttc', '.woff', '.woff2']);
@@ -47,8 +48,53 @@ function writeAtomic(file, data) {
   writeQueues.set(file, next);
   return next;
 }
+let syncTimer = null;
+function buildSyncPayload() {
+  const { autoStart, ...portableSettings } = store.settings;
+  const providerActive = {};
+  for (const [pid, fams] of Object.entries(store.providerFiles ?? {})) {
+    const names = Object.entries(fams).filter(([, files]) => files.some((f) => active.has(f))).map(([name]) => name);
+    if (names.length) providerActive[pid] = names;
+  }
+  return {
+    updatedAt: store.updatedAt || new Date().toISOString(),
+    favorites: store.favorites ?? [],
+    iconFavorites: store.iconFavorites ?? [],
+    settings: portableSettings,
+    providerActive,
+  };
+}
+async function applySyncPayload(remote) {
+  if (!remote || typeof remote !== 'object') return;
+  if (Array.isArray(remote.favorites)) store.favorites = remote.favorites;
+  if (Array.isArray(remote.iconFavorites)) store.iconFavorites = remote.iconFavorites;
+  if (remote.settings && typeof remote.settings === 'object') {
+    const { autoStart, ...portable } = remote.settings;
+    store.settings = { ...store.settings, ...portable };
+  }
+  store.updatedAt = remote.updatedAt || new Date().toISOString();
+  await writeAtomic(STORE, JSON.stringify({ ...store, active: [...active] }, null, 2));
+  win?.webContents.send('sync:applied', { favorites: store.favorites, iconFavorites: store.iconFavorites, settings: store.settings });
+}
+async function runSync() {
+  const remote = await sync.pull();
+  if (remote?.updatedAt && (!store.updatedAt || remote.updatedAt > store.updatedAt)) {
+    await applySyncPayload(remote);
+    return { status: await sync.status(), action: 'pulled' };
+  }
+  await sync.push(buildSyncPayload());
+  return { status: await sync.status(), action: 'pushed' };
+}
+function scheduleSync() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(async () => {
+    try { if ((await sync.status()).connected) await sync.push(buildSyncPayload()); } catch {}
+  }, 3000);
+}
 function saveStore() {
   store.active = [...active];
+  store.updatedAt = new Date().toISOString();
+  scheduleSync();
   return writeAtomic(STORE, JSON.stringify(store, null, 2));
 }
 
@@ -400,6 +446,11 @@ ipcMain.handle('update:state', () => updateState);
 ipcMain.on('update:check', checkUpdates);
 ipcMain.on('update:download', () => autoUpdater.downloadUpdate().catch(() => {}));
 ipcMain.on('update:install', () => { quitting = true; autoUpdater.quitAndInstall(true, true); });
+
+ipcMain.handle('sync:status', () => sync.status());
+ipcMain.handle('sync:connect', async () => { await sync.connect(); return runSync(); });
+ipcMain.handle('sync:now', () => runSync());
+ipcMain.handle('sync:disconnect', () => sync.disconnect());
 
 // Las fuentes se liberan al cerrar y se reactivan en el siguiente arranque
 app.on('before-quit', () => {

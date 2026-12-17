@@ -26,6 +26,13 @@ contextBridge.exposeInMainWorld('api', {
   },
   getSettings: () => ipcRenderer.invoke('getSettings'),
   setSettings: (patch) => ipcRenderer.invoke('setSettings', patch),
+  sync: {
+    status: () => ipcRenderer.invoke('sync:status'),
+    connect: () => ipcRenderer.invoke('sync:connect'),
+    now: () => ipcRenderer.invoke('sync:now'),
+    disconnect: () => ipcRenderer.invoke('sync:disconnect'),
+    onApplied: (cb) => { const h = (_e, d) => cb(d); ipcRenderer.on('sync:applied', h); return () => ipcRenderer.off('sync:applied', h); },
+  },
   updates: {
     state: () => ipcRenderer.invoke('update:state'),
     check: () => ipcRenderer.send('update:check'),
