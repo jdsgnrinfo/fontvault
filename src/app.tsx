@@ -555,9 +555,9 @@ function SettingsPage({ settings, onChange, folders, onAddFolder, onRemoveFolder
             {settings.samples.map((s, i) => (
               <div className="sample-line" key={i}>
                 <Input label={`Texto de ejemplo ${i + 1}`} value={s} onChange={(e) => setSample(i, e.target.value)} />
-                <Button variant="ghost" size="sm" className="icon-only" aria-label="Eliminar texto" data-tip="Eliminar"
+                <Button variant="secondary" size="sm" className="icon-only" aria-label="Eliminar texto" data-tip="Eliminar"
                   disabled={settings.samples.length === 1}
-                  onClick={() => onChange({ samples: settings.samples.filter((_, j) => j !== i) })}>�</Button>
+                  onClick={() => onChange({ samples: settings.samples.filter((_, j) => j !== i) })}><Delete16Filled /></Button>
               </div>
             ))}
             <div><Button variant="secondary" size="sm" onClick={() => onChange({ samples: [...settings.samples, ''] })}>Añadir texto</Button></div>
