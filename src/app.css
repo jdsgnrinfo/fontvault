@@ -556,8 +556,8 @@ input, textarea, [contenteditable="true"] { user-select: text; -webkit-user-sele
 .list .detail-head { position: sticky; top: 0; z-index: 5; background: var(--surface); margin: 0 0 8px; padding: 10px 14px; border-radius: 8px; }
 :root[data-theme="light"] .nav-item:hover { background: rgb(255 255 255 / .6); }
 :root[data-theme="light"] .nav-item.selected { background: #fcfcfc; }
-/* Botones principales en Apple Indigo (--brand), con texto blanco */
-button[class*="primary"] { --foreground: var(--brand); --background: #ffffff; gap: 6px; }
+/* Botones principales en Apple Indigo (--brand), siempre con texto blanco */
+button[class*="primary"] { --foreground: var(--brand); --background: #ffffff; color: #ffffff !important; gap: 6px; }
 /* Selección activa de los controles segmentados y botones secundarios al pulsarlos */
 .seg [class*="selection"] { background: var(--brand) !important; border-color: var(--brand) !important; }
 .seg [class*="track"] { --segment-ink: #ffffff; }
