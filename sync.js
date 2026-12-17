@@ -73,6 +73,7 @@ async function connect() {
   const state = base64url(crypto.randomBytes(16));
 
   return new Promise((resolve, reject) => {
+    let redirect_uri = '';
     const server = http.createServer(async (req, res) => {
       const url = new URL(req.url, 'http://127.0.0.1');
       if (url.pathname !== '/callback') { res.writeHead(404); res.end(); return; }
@@ -85,7 +86,6 @@ async function connect() {
       server.close();
       if (err || !code || gotState !== state) return reject(new Error(err || 'Inicio de sesión cancelado'));
       try {
-        const redirect_uri = `http://127.0.0.1:${server.address().port}/callback`;
         const tok = await tokenRequest({
           client_id: creds.client_id,
           client_secret: creds.client_secret,
@@ -108,7 +108,7 @@ async function connect() {
 
     const timeout = setTimeout(() => { server.close(); reject(new Error('Tiempo de espera agotado al iniciar sesión')); }, 180000);
     server.listen(0, '127.0.0.1', () => {
-      const redirect_uri = `http://127.0.0.1:${server.address().port}/callback`;
+      redirect_uri = `http://127.0.0.1:${server.address().port}/callback`;
       const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
       authUrl.searchParams.set('client_id', creds.client_id);
       authUrl.searchParams.set('redirect_uri', redirect_uri);
